@@ -255,6 +255,7 @@ const COL = { v: '#2e8b3d', fp: '#1b2430', fc: '#c0392b', fcf: '#2b6a9e', fr: '#
   ink: '#1b2430', mut: '#5c6773', iso: '#8d98a4', soft: '#c9d0d7' };
 const SANS = "'Fira Sans', Arial, sans-serif";
 const MATH = "KaTeX_Math, 'Times New Roman', serif";
+/* con «movimiento reducido» solo se quitan las transiciones de cámara: el movimiento de la simulación es el contenido y tiene su botón de pausa */
 const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const REM = (() => { let v = 16; const upd = () => { v = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; }; window.addEventListener('resize', upd); upd(); return () => v; })();
@@ -436,7 +437,7 @@ function dragOn(cv, onMove, onEnd) {
    Una porción de aire sobre una carta de isobaras. 1 s de pantalla = 1 h (ritmo normal). */
 const T1 = (() => {
   const S = { geom: 'recta', hemi: 1, lat: 45, cor: true, fric: false, k: 3e-5, dn: 300e3, R0: 600e3, init: 'eq', speed: 1,
-    run: !REDUCED, out: false, noEq: false, t: 0, x: 0, y: 0, u: 0, v: 0 };
+    run: true, out: false, noEq: false, t: 0, x: 0, y: 0, u: 0, v: 0 };
   const HW = 2400e3;                 // alto del mapa (m): fijo, el dibujo está a escala
   const PRE = { euler: ['recta', false, false, 'reposo'], geo: ['recta', true, false, 'eq'], grad: ['borrasca', true, false, 'eq'], sup: ['recta', true, true, 'reposo'] };
   let cv, W = 800, H = 500, s = H / HW, WW = W / s, trail = [], tTrail = 0, tRead = 0, tNoEq = 0;
@@ -663,8 +664,6 @@ const T1 = (() => {
         h('span', { class: 'k' }, 'Dirección'), E.dir)));
     root.append(scene, cap, panel);
     start();
-    if (REDUCED) S.run = false;
-    if (REDUCED) { S.run = false; sync(); }
   }
   function frame(dt, now) {
     if (S.noEq && performance.now() - tNoEq > 6000) { S.noEq = false; sync(); }      /* el aviso se retira solo */
@@ -679,7 +678,7 @@ const T1 = (() => {
    Una sola escena en 3D que se gira con el ratón o el dedo: el mapa de isobaras en el suelo, el viento en un punto
    cada 100 m de altura (flechas a escala) y las líneas que sigue el aire en el suelo y a 1500 m. */
 const T2 = (() => {
-  const S = { geom: 'recta', hemi: 1, dn: 300e3, a0: 30, z: 0, run: !REDUCED, t: 0, view: 'tres', az: 28, el: 22, zm: null, px: 0, py: 0 };
+  const S = { geom: 'recta', hemi: 1, dn: 300e3, a0: 30, z: 0, run: true, t: 0, view: 'tres', az: 28, el: 22, zm: null, px: 0, py: 0 };
   /* medio lado del mapa (m), techo (m), metros de mapa por metro de altura y por m/s, segundos reales por segundo de animación */
   const LG = 1000e3, ZMAX = 1500, KZ = 600, KV = 65e3, TS = 14000, RC = 170e3, LAT = 45;
   const C0 = [123, 63, 160], C1 = [63, 111, 176], C2 = [46, 139, 61];      // color del viento: suelo, intermedio, altura
@@ -992,7 +991,7 @@ const T2 = (() => {
 /* ---------------------------------------------------------------- 3. La Tierra
    Viento en superficie con la misma presión en todas las longitudes y rotación ajustable. */
 const T3 = (() => {
-  const S = { mode: 'una', rot: 0, probe: 20, lon0: -25, lat0: 16, run: !REDUCED, t: 0 };
+  const S = { mode: 'una', rot: 0, probe: 20, lon0: -25, lat0: 16, run: true, t: 0 };
   const TACC = 1.6e5, SPIN = 5;       // aceleración del tiempo para las flechas; giro visible en °/s con la rotación real
   const BELTS = { una: [[66, 2, 1]], tres: [[28, 2, 1], [32, 58, 1], [75, 62, 2]] };      // [desde, hasta, una línea cada tantos meridianos de 30°]
   const CELLS = { una: [[0, 90, 0]], tres: [[0, 30, 0], [30, 60, 60], [60, 90, 60]] };   // [desde, hasta, latitud donde el aire sube]
