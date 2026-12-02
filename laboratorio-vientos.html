@@ -177,6 +177,7 @@ const OMEGA = 7.27e-5, RHO = 1.2, DP = 400, RE = 6.37e6, D2R = Math.PI / 180;
 const CORE = 40e3;      // radio del núcleo que suaviza el centro de borrascas y anticiclones (m)
 const KEDDY = 5;        // viscosidad turbulenta de la capa límite (m²/s)
 const K3 = 2e-5;        // rozamiento en el modelo de la Tierra (1/s)
+const ADJ = 1;          // ritmo del ajuste al equilibrio, en unidades de |f| (tiempo característico 1/|f|: unas 3 h a 45°)
 
 const Phys = {
   /* fuerza bárica: módulo ap = (1/ρ)·Δp/Δn; hacia la presión baja */
@@ -185,10 +186,17 @@ const Phys = {
     const q = ap / Math.sqrt(x * x + y * y + CORE * CORE) * (geom === 'borrasca' ? -1 : 1);
     return [q * x, q * y];
   },
-  /* aceleración: bárica + Coriolis (f v, −f u) + rozamiento −k V */
+  /* aceleración: bárica + Coriolis (f v, −f u) + rozamiento −k V.
+     Con p.adj, el desajuste respecto a la velocidad de equilibrio se amortigua con ritmo p.adj·|f|:
+     hace el papel del ajuste del aire al equilibrio, que en una porción aislada no se daría (oscilaría sin fin) */
   acc(p, x, y, u, v) {
     const b = Phys.fp(p.geom, p.ap, x, y);
-    return [b[0] + p.f * v - p.k * u, b[1] - p.f * u - p.k * v];
+    let ax = b[0] + p.f * v - p.k * u, ay = b[1] - p.f * u - p.k * v;
+    if (p.adj && p.f) {
+      const e = Phys.eq(p, p.f > 0 ? 1 : -1, x, y);
+      if (e) { const l = p.adj * Math.abs(p.f); ax -= l * (u - e[0]); ay -= l * (v - e[1]); }
+    }
+    return [ax, ay];
   },
   /* un paso de Runge-Kutta 4 sobre s = {x, y, u, v} */
   step(p, s, dt) {
@@ -204,7 +212,9 @@ const Phys = {
     s.u += dt * (a1[0] + 2 * a2[0] + 2 * a3[0] + a4[0]) / 6;
     s.v += dt * (a1[1] + 2 * a2[1] + 2 * a3[1] + a4[1]) / 6;
   },
-  /* velocidad de equilibrio en (x, y); null si no existe */
+  /* velocidad de equilibrio en (x, y) con las fuerzas activas; null si no existe.
+     Isobaras curvas: vt es la componente tangencial (antihoraria positiva) y vr la radial (hacia fuera positiva).
+     Con rozamiento el aire no gira en círculo: entra en la borrasca o sale del anticiclón con vr = ∓k·V/(|f| ± V/r) */
   eq(p, hemi, x, y) {
     const F = p.f, K = p.k, a = p.ap;
     if (p.geom === 'recta') {
@@ -212,17 +222,30 @@ const Phys = {
       const d = F * F + K * K;
       return [a * F / d, a * K / d];
     }
-    const r = Math.hypot(x, y), as = a * r / Math.sqrt(r * r + CORE * CORE);
-    let vt;                                   // velocidad tangencial (antihoraria positiva)
-    if (p.geom === 'borrasca') {
-      vt = F ? r / 2 * (-F + hemi * Math.sqrt(F * F + 4 * as / r)) : hemi * Math.sqrt(as * r);
+    const r = Math.hypot(x, y), as = a * r / Math.sqrt(r * r + CORE * CORE), Fa = Math.abs(F), low = p.geom === 'borrasca';
+    let w, vr = 0;                            // w: módulo de la velocidad tangencial
+    if (!F) {
+      if (!low) return null;
+      w = Math.sqrt(as * r);
+    } else if (low) {
+      w = r / 2 * (-Fa + Math.sqrt(Fa * Fa + 4 * as / r));
+      if (K) {
+        let lo = 0, hi = w;
+        for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (m * m / r + Fa * m + K * K * m / (Fa + m / r) - as > 0) hi = m; else lo = m; }
+        w = (lo + hi) / 2; vr = -K * w / (Fa + w / r);
+      }
     } else {
-      if (!F) return null;
-      const disc = F * F - 4 * as / r;
+      const disc = Fa * Fa - 4 * as / r;
       if (disc < 0) return null;
-      vt = r / 2 * (-F + hemi * Math.sqrt(disc));
+      w = r / 2 * (Fa - Math.sqrt(disc));
+      if (K) {
+        let lo = 0, hi = w;
+        for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (m * m / r - Fa * m + as - K * K * m / (Fa - m / r) < 0) hi = m; else lo = m; }
+        w = (lo + hi) / 2; vr = K * w / (Fa - w / r);
+      }
     }
-    return [-vt * y / r, vt * x / r];
+    const vt = (low ? 1 : -1) * hemi * w;
+    return [vr * x / r - vt * y / r, vr * y / r + vt * x / r];
   },
   /* espiral de Ekman con la condición de Taylor en superficie.
      Devuelve [componente paralela a las isobaras, componente hacia la presión baja] */
@@ -436,14 +459,14 @@ function dragOn(cv, onMove, onEnd) {
 /* ---------------------------------------------------------------- 1. Fuerzas y viento
    Una porción de aire sobre una carta de isobaras. 1 s de pantalla = 1 h (ritmo normal). */
 const T1 = (() => {
-  const S = { geom: 'recta', hemi: 1, lat: 45, cor: true, fric: false, k: 3e-5, dn: 300e3, R0: 600e3, init: 'eq', speed: 1,
+  const S = { geom: 'recta', hemi: 1, lat: 45, cor: true, fric: false, k: 3e-5, dn: 300e3, R0: 600e3, init: 'reposo', speed: 1,
     run: true, out: false, noEq: false, t: 0, x: 0, y: 0, u: 0, v: 0 };
   const HW = 2400e3;                 // alto del mapa (m): fijo, el dibujo está a escala
-  const PRE = { euler: ['recta', false, false, 'reposo'], geo: ['recta', true, false, 'eq'], grad: ['borrasca', true, false, 'eq'], sup: ['recta', true, true, 'reposo'] };
+  const PRE = { euler: ['recta', false, false, 'reposo'], geo: ['recta', true, false, 'reposo'], grad: ['borrasca', true, false, 'eq'], sup: ['recta', true, true, 'reposo'] };
   let cv, W = 800, H = 500, s = H / HW, WW = W / s, trail = [], tTrail = 0, tRead = 0, tNoEq = 0;
   const E = {}, ctl = [];
 
-  const par = () => ({ geom: S.geom, ap: DP / (RHO * S.dn), f: S.cor ? S.hemi * 2 * OMEGA * Math.sin(S.lat * D2R) : 0, k: S.fric ? S.k : 0 });
+  const par = () => ({ geom: S.geom, ap: DP / (RHO * S.dn), f: S.cor ? S.hemi * 2 * OMEGA * Math.sin(S.lat * D2R) : 0, k: S.fric ? S.k : 0, adj: ADJ });
 
   function start() {
     const p = par(), cw = cv.clientWidth, ch = cv.clientHeight;
@@ -561,6 +584,7 @@ const T1 = (() => {
   function caption() {
     const p = par(), N = S.hemi > 0, af = Math.abs(p.f), Vg = af ? p.ap / af : 0, R = S.R0;
     const e = Phys.eq(p, S.hemi, S.geom === 'recta' ? 0 : R, 0), Ve = e ? Math.hypot(e[0], e[1]) : 0;
+    const e0 = S.geom === 'recta' ? e : Phys.eq({ geom: p.geom, ap: p.ap, f: p.f, k: 0 }, S.hemi, R, 0), V0 = e0 ? Math.hypot(e0[0], e0[1]) : 0;   // sin rozamiento
     const Fp = 'F_p=\\dfrac{1}{\\rho}\\,\\dfrac{\\Delta p}{\\Delta n}=' + sciTex(p.ap) + '\\ \\mathrm{m/s^2}', ms = '\\ \\mathrm{m/s}';
     let t, x, f;
     if (S.geom === 'recta') {
@@ -569,7 +593,7 @@ const T1 = (() => {
       else if (!p.k) {
         t = 'Viento geostrófico';
         x = 'La fuerza de Coriolis equilibra a la bárica y el viento sopla paralelo a las isobaras, con la presión baja a su ' + (N ? 'izquierda' : 'derecha') + '. ' +
-          (S.init === 'reposo' ? 'Soltado desde el reposo, el aire se pasa del equilibrio y oscila a su alrededor (oscilación de inercia): su velocidad media es la geostrófica.' : 'Suéltalo desde el reposo para ver cómo llega hasta aquí.');
+          (S.init === 'reposo' ? 'Soltado en reposo, la fuerza bárica lo acelera hacia la presión baja. Al ganar velocidad crece la de Coriolis, que lo desvía a la ' + (N ? 'derecha' : 'izquierda') + ' hasta compensar a la bárica.' : 'Suéltalo en reposo para ver cómo llega hasta aquí.');
         f = ['F_C=F_p', 'V_g=\\dfrac{1}{\\rho f}\\,\\dfrac{\\Delta p}{\\Delta n}=' + nt(Vg) + ms];
       } else {
         t = 'Viento en superficie'; const al = Math.atan(p.k / af) / D2R;
@@ -581,13 +605,13 @@ const T1 = (() => {
       if (!p.f && !p.k) { t = 'Borrasca sin Coriolis'; x = S.init === 'eq' ? 'Sin Coriolis, la fuerza centrífuga sola puede equilibrar a la bárica si el aire gira muy deprisa. Es lo que ocurre en un tornado, demasiado pequeño para notar la rotación de la Tierra.' : 'Solo actúa la fuerza bárica: el aire cae recto hacia el centro, lo atraviesa y oscila de un lado a otro como un péndulo.'; f = ['\\dfrac{V^{2}}{R}=F_p', 'V=\\sqrt{F_p\\,R}=' + nt(Ve) + ms]; }
       else if (!p.f) { t = 'Borrasca sin Coriolis'; x = 'El aire cae hacia el centro frenado por el rozamiento. Sin Coriolis no hay nada que lo haga girar alrededor de la borrasca.'; f = [Fp]; }
       else if (!p.k) { t = 'Viento del gradiente en una borrasca'; x = 'La fuerza bárica apunta al centro. La compensan la de Coriolis y la centrífuga, así que basta menos velocidad que con isobaras rectas: viento subgeostrófico. El giro es ' + giro + ' en el hemisferio ' + (N ? 'norte' : 'sur') + '.'; f = ['F_p=f\\,V+\\dfrac{V^{2}}{R}', 'V=' + nt(Ve) + ms + '\\;<\\;V_g=' + nt(Vg) + ms]; }
-      else { t = 'Borrasca con rozamiento'; x = 'El rozamiento rompe el equilibrio y el aire entra en espiral hacia el centro. Todo ese aire que converge solo puede subir: al ascender se enfría y forma nubes y lluvia.'; f = ['F_p=f\\,V+\\dfrac{V^{2}}{R}', '\\text{sin rozamiento: }V=' + nt(Ve) + ms]; }
+      else { t = 'Borrasca con rozamiento'; x = 'El rozamiento rompe el equilibrio y el aire entra en espiral hacia el centro. Todo ese aire que converge solo puede subir: al ascender se enfría y forma nubes y lluvia.'; f = ['F_p=f\\,V+\\dfrac{V^{2}}{R}', '\\text{sin rozamiento: }V=' + nt(V0) + ms]; }
     } else {
       const giro = N ? 'horario' : 'antihorario', Rmin = af ? 4 * p.ap / (af * af) : 0;
       if (!p.f) { t = 'Anticiclón sin Coriolis'; x = 'La fuerza bárica y la centrífuga empujan las dos hacia fuera y nada las compensa: el aire escapa. Sin la fuerza de Coriolis no puede haber anticiclones.'; f = [Fp]; }
       else if (!e) { t = 'Anticiclón sin equilibrio'; x = 'Con las isobaras tan juntas la fuerza de Coriolis no puede compensar a la bárica más la centrífuga. Por eso los anticiclones tienen isobaras separadas y viento flojo cerca del centro. Separa las isobaras o aumenta el radio.'; f = ['F_p>\\dfrac{f^{2}R}{4}', 'R_{\\min}=\\dfrac{4F_p}{f^{2}}=' + nt(Rmin / 1e3, 0) + '\\ \\mathrm{km}']; }
       else if (!p.k) { t = 'Viento del gradiente en un anticiclón'; x = 'La fuerza de Coriolis apunta al centro y tiene que compensar a la bárica y a la centrífuga: hace falta más velocidad que con isobaras rectas, viento supergeostrófico. El giro es ' + giro + ' en el hemisferio ' + (N ? 'norte' : 'sur') + '.'; f = ['f\\,V=F_p+\\dfrac{V^{2}}{R}', 'V=' + nt(Ve) + ms + '\\;>\\;V_g=' + nt(Vg) + ms]; }
-      else { t = 'Anticiclón con rozamiento'; x = 'El rozamiento rompe el equilibrio y el aire sale en espiral del anticiclón. Para reponerlo desciende aire de arriba, que se calienta al bajar y disipa las nubes: tiempo estable.'; f = ['f\\,V=F_p+\\dfrac{V^{2}}{R}', '\\text{sin rozamiento: }V=' + nt(Ve) + ms]; }
+      else { t = 'Anticiclón con rozamiento'; x = 'El rozamiento rompe el equilibrio y el aire sale en espiral del anticiclón. Para reponerlo desciende aire de arriba, que se calienta al bajar y disipa las nubes: tiempo estable.'; f = ['f\\,V=F_p+\\dfrac{V^{2}}{R}', '\\text{sin rozamiento: }V=' + nt(V0) + ms]; }
     }
     E.capT.textContent = t; E.capP.textContent = x; texLines(E.capF, f);
   }
@@ -911,7 +935,7 @@ const T2 = (() => {
   }
   function caption() {
     const N = S.hemi > 0;
-    let t = 'Espiral de Ekman', x = 'En altura no hay rozamiento y el viento sopla paralelo a las isobaras. Cerca del suelo el rozamiento lo frena. Con menos velocidad, la fuerza de Coriolis ya no compensa a la bárica y el viento se desvía hacia la presión baja. Entre el suelo y la altura gira poco a poco: desde arriba, las puntas de las flechas dibujan una espiral.';
+    let t = 'Espiral de Ekman', x = 'En altura no hay rozamiento y el viento sopla paralelo a las isobaras. Cerca del suelo el rozamiento lo frena y lo desvía hacia la presión baja. Entre el suelo y la altura gira poco a poco: vistas desde arriba, las puntas de las flechas dibujan una espiral.';
     if (S.geom === 'borrasca') { t = 'Borrasca: arriba gira, abajo entra'; x = 'En altura el viento gira alrededor de la borrasca sin entrar (sentido ' + (N ? 'antihorario' : 'horario') + '). En el suelo el rozamiento lo frena y lo desvía hacia el centro: el aire entra en espiral, se acumula y sube. Por eso hay nubes y lluvia.'; }
     if (S.geom === 'anticiclon') { t = 'Anticiclón: arriba gira, abajo sale'; x = 'En altura el viento gira alrededor del anticiclón sin salir (sentido ' + (N ? 'horario' : 'antihorario') + '). En el suelo el rozamiento lo desvía hacia fuera: el aire sale en espiral y lo repone aire que baja. Por eso el cielo está despejado.'; }
     E.capT.textContent = t; E.capP.textContent = x;
