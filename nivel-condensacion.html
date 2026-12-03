@@ -71,7 +71,7 @@ input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;
 input[type=range]::-moz-range-thumb{width:.95rem;height:.95rem;border-radius:50%;background:#fff;border:1.5px solid var(--ink)}
 
 /* acciones y lecturas */
-.acts{display:grid;grid-template-columns:1.6fr 1fr;gap:.4rem}
+.acts{display:grid;grid-template-columns:minmax(0,1fr)}
 .btn{border:1px solid var(--ink);background:var(--paper);border-radius:.5rem;padding:.46rem .6rem;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;white-space:nowrap}
 .btn.pri{background:var(--ink);color:#fff}
 .btn svg{width:.85rem;height:.85rem;fill:currentColor;flex:none}
@@ -102,7 +102,6 @@ input[type=range]::-moz-range-thumb{width:.95rem;height:.95rem;border-radius:50%
   .tab{grid-template-rows:minmax(0,1fr)}
 }
 
-.btn:disabled{opacity:.42;cursor:default}
 
 </style>
 </head>
@@ -445,8 +444,9 @@ const App = (() => {
     E.rule.textContent = nf(125 * (S.T0 - P.Tr0), 0) + ' m';
     E.tc.textContent = nf(P.Tc, 1) + ' °C';
     E.note.textContent = fog ? 'Las dos temperaturas coinciden: aire saturado, niebla.' : off ? 'La base queda por encima del dibujo.' : 'La regla rápida da casi lo mismo.';
-    icon(E.pauseIc, S.run || S.idle ? 'pause' : 'play'); E.pauseTx.textContent = S.run || S.idle ? 'Pausa' : 'Seguir';
-    E.pause.disabled = S.idle;
+    /* un solo botón: suelta la burbuja, y mientras sube pasa a ser la pausa */
+    icon(E.goIc, S.run ? 'pause' : 'play'); E.goTx.textContent = S.idle ? 'Soltar la burbuja' : S.run ? 'Pausa' : 'Seguir';
+    E.go.classList.toggle('pri', !S.run);
     texLines(E.capF, ['T(z)=T-9{,}8\\,z', 'T_r(z)=T_r-1{,}8\\,z\\qquad(z\\ \\text{en km})', 'h\\approx125\\,(T-T_r)=' + nt(125 * (S.T0 - P.Tr0), 0) + '\\ \\mathrm{m}']);
     readouts();
   }
@@ -467,19 +467,19 @@ const App = (() => {
     const slD = slider({ id: 'n-hr', label: 'Humedad relativa en superficie', hint: 'Vapor que lleva el aire, comparado con el máximo que admite a esa temperatura. Subirla es elegir un aire más húmedo. Si se calienta el aire sin añadir vapor, baja sola.', min: 20, max: 100, step: 1,
       get: () => clamp(P.e0 / Phys.es(S.T0) * 100, 20, 100), set: v => { S.Tr0 = v >= 100 ? S.T0 : Math.min(S.T0, Phys.tr(v / 100 * Phys.es(S.T0))); recalc(); sync(); }, show: v => nf(v, 0) + ' %' });
     slT.classList.add('T'); slD.classList.add('hr');
-    E.pauseIc = h('span', { style: 'display:contents' }); E.pauseTx = h('span');
-    const pause = E.pause = h('button', { type: 'button', class: 'btn', id: 'n-pausa', onclick: () => { S.run = !S.run; sync(); } }, E.pauseIc, E.pauseTx);
-    const go = h('button', { type: 'button', class: 'btn pri', id: 'n-soltar', onclick: start }); go.innerHTML = ICON.play + '<span>Soltar la burbuja</span>';
+    E.goIc = h('span', { style: 'display:contents' }); E.goTx = h('span');
+    const go = E.go = h('button', { type: 'button', class: 'btn pri', id: 'n-soltar', onclick: () => { if (S.idle) start(); else { S.run = !S.run; sync(); } } }, E.goIc, E.goTx);
     ctl.push(spd, slT, slD);
     const val = (k, cls) => (E[k] = h('span', { class: 'val' + (cls ? ' ' + cls : '') }));
     const key = (t, s) => { const k = h('span', { class: 'k' }, t); if (s) { const m = h('span'); tex(m, s); k.append(' ', m); } return k; };
     const panel = h('aside', { class: 'panel', 'aria-label': 'Mandos' },
       h('div', { class: 'g sliders' }, h('div', { class: 'lb' }, 'Aire en superficie'), slT, slD),
-      h('div', { class: 'acts' }, go, pause),
+      h('div', { class: 'acts' }, go),
       h('div', { class: 'g' }, h('div', { class: 'lb' }, 'Vapor de agua en superficie'), h('div', { class: 'read' },
         key('Vapor que hay', 'e'), val('e'),
         key('Máximo a esa temperatura', 'e_s'), val('es'),
-        key('Punto de rocío', 'T_r'), val('tr'))),
+        key('Punto de rocío', 'T_r'), val('tr')),
+        h('p', { class: 'note' }, 'e es la presión de vapor: la parte de la presión del aire (unos 1013 hPa) que pone el vapor de agua.')),
       h('div', { class: 'g' }, h('div', { class: 'lb' }, 'Nube'), h('div', { class: 'read' },
         key('Base de la nube'), val('base', 'big'),
         key('Regla rápida', '125\\,(T-T_r)'), val('rule'),
