@@ -40,7 +40,7 @@ main{flex:1;min-height:0;position:relative}
 .hud b{color:var(--ink);font-weight:600;font-size:1.12rem;font-variant-numeric:tabular-nums;display:inline-block;min-width:4.4rem;text-align:right}
 .hud .seg{display:inline-grid;vertical-align:middle;margin-left:.7rem;font-size:.9em}
 
-.cap{grid-column:1;grid-row:2;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:1.4rem;align-items:center;height:7.6rem;padding:.55rem 1.1rem;background:var(--paper);border-top:1px solid var(--line);overflow:hidden}
+.cap{grid-column:1;grid-row:2;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:1.4rem;align-items:center;height:8.7rem;padding:.55rem 1.1rem;background:var(--paper);border-top:1px solid var(--line);overflow:hidden}
 .cap h2{margin:0 0 .22rem;font:600 1.14rem/1.2 var(--f-cond);letter-spacing:.01em}
 .cap p{margin:0;font-size:.95rem;line-height:1.37;max-width:74ch}
 .cap-f{display:flex;flex-direction:column;gap:.3rem;align-items:flex-start;justify-content:center;font-size:1.02rem;min-width:0;overflow:hidden}
@@ -60,6 +60,8 @@ main{flex:1;min-height:0;position:relative}
 .sl-h{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;font-size:.96rem}
 .sl-h output{font-weight:600;font-size:1.08rem;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sl.T output{color:var(--T)} .sl.Tr output{color:var(--Tr)}
+.sl-hint{margin:.12rem 0 0;font-size:.86rem;line-height:1.34;color:var(--mut)}
+.sliders{gap:.75rem}
 .sl-r{display:grid;grid-template-columns:1rem minmax(0,1fr) 1rem;align-items:center;gap:.35rem}
 .pm{border:0;background:none;padding:0;font-size:1.15rem;line-height:1.25rem;height:1.25rem;cursor:pointer;text-align:center}
 input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:1.25rem;background:transparent;margin:0;cursor:pointer}
@@ -211,6 +213,7 @@ function slider(o) {           // {id, label, min, max, step, get, set, show, ma
     h('div', { class: 'sl-r' },
       h('button', { type: 'button', class: 'pm', 'aria-label': 'Menos: ' + o.label, onclick: () => put(o.get() - o.step) }, '−'), inp,
       h('button', { type: 'button', class: 'pm', 'aria-label': 'Más: ' + o.label, onclick: () => put(o.get() + o.step) }, '+')));
+  if (o.hint) box.append(h('p', { class: 'sl-hint' }, o.hint));
   if (o.marks) box.append(h('div', { class: 'sl-m' }, o.marks.map(([v, t]) =>
     h('button', { type: 'button', style: 'left:' + ((v - o.min) / (o.max - o.min) * 100) + '%', onclick: () => put(v) }, t))));
   box.sync = sync;
@@ -342,7 +345,11 @@ const App = (() => {
     }
     label(ctx, 'altura', G.A[0] - 0.4 * rem, G.yt - 1.15 * rem, { px: pxA * 1.04, al: 'right', c: COL.ink });
     label(ctx, 'La burbuja', G.A[0], G.yt - 1.15 * rem, { px: rem * 0.98, w: 600, al: 'left', c: COL.ink });
-    label(ctx, 'Temperatura y punto de rocío', G.B[0], G.yt - 1.15 * rem, { px: rem * 0.98, w: 600, al: 'left', c: COL.ink });
+    {
+      const o = { px: rem * 0.98, w: 600, al: 'left' }, yT = G.yt - 1.15 * rem; let xt = G.B[0];
+      ctx.font = '600 ' + o.px + 'px ' + SANS;
+      for (const [t, c] of [['Temperatura', COL.T], [' y ', COL.ink], ['punto de rocío', COL.Tr]]) { label(ctx, t, xt, yT, { ...o, c }); xt += ctx.measureText(t).width; }
+    }
     ctx.fillStyle = GROUND; ctx.fillRect(G.A[0], G.yb, G.A[1] - G.A[0], 4);
 
     /* --- nivel de condensación y nube */
@@ -371,13 +378,7 @@ const App = (() => {
     path(P.T, 0, zDry, COL.T, 1.6, 0.4); path(P.D, 0, zDry, COL.Tr, 1.6, 0.4); if (inFrame) path(P.T, zDry, zTop, COL.sat, 1.6, 0.4);     // por dónde irá
     path(P.T, 0, Math.min(z, zDry), COL.T, 3.6, a); path(P.D, 0, Math.min(z, zDry), COL.Tr, 3.6, a); if (sat) path(P.T, zDry, z, COL.sat, 3.6, a);   // lo ya recorrido
     ctx.restore();
-    const zl = clamp(zDry * 0.42, 150, ZMAX * 0.5), pxL = rem * 0.86;
-    if (P.zc > 260) {
-      ctx.font = '600 ' + pxL + 'px ' + SANS;
-      const wT = ctx.measureText('temperatura').width, wD = ctx.measureText('punto de rocío').width, xT = XB(P.T(zl)), xD = XB(P.D(zl)), o = { px: pxL, w: 600, bg: 'rgba(255,255,255,.85)' };
-      if (xT + 0.5 * rem + wT < G.B[1] + 1.2 * rem) label(ctx, 'temperatura', xT + 0.5 * rem, Y(zl), { ...o, al: 'left', c: COL.T });
-      if (xD - 0.5 * rem - wD > G.B[0]) label(ctx, 'punto de rocío', xD - 0.5 * rem, Y(zl), { ...o, al: 'right', c: COL.Tr });
-    }
+    const pxL = rem * 0.86;
 
     /* --- la burbuja, a la misma altura en el cielo y en la gráfica */
     const yz = Y(z), rb = clamp((G.A[1] - G.A[0]) * 0.13, 9, 26) * Math.pow(P0 / Phys.dry(S.T0, P.e0, z).p, 1 / 3);
@@ -387,6 +388,9 @@ const App = (() => {
     ctx.beginPath(); ctx.arc(xa, yz, rb, 0, 2 * Math.PI); ctx.fillStyle = sat ? '#f4f6f8' : 'rgba(155,196,232,.75)'; ctx.fill(); ctx.strokeStyle = sat ? CLE : '#4f86b5'; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
     ctx.save(); ctx.globalAlpha = a;
     for (const [v, c] of sat ? [[Tz, COL.sat]] : [[Tz, COL.T], [Dz, COL.Tr]]) { ctx.beginPath(); ctx.arc(XB(v), yz, 5.5, 0, 2 * Math.PI); ctx.fillStyle = c; ctx.fill(); }
+    const vo = { px: rem * 0.95, w: 600, bg: 'rgba(255,255,255,.9)' };
+    label(ctx, nf(Tz, 1) + ' °C', XB(Tz) + 0.65 * rem, yz, { ...vo, al: 'left', c: sat ? COL.sat : COL.T });
+    if (!sat) label(ctx, nf(Dz, 1) + ' °C', XB(Dz) - 0.65 * rem, yz, { ...vo, al: 'right', c: COL.Tr });
     ctx.restore();
 
     /* --- gráfica de presión de vapor: lo que le falta a la burbuja para saturarse */
@@ -428,13 +432,7 @@ const App = (() => {
     ctx.restore();
   }
 
-  function readouts() {
-    const z = S.z, sat = z >= P.zc - 1e-6;
-    E.z.textContent = nf(z, 0) + ' m';
-    E.bT.textContent = nf(P.T(z), 1) + ' °C'; E.bD.textContent = nf(P.D(z), 1) + ' °C';
-    E.bH.textContent = nf(Math.min(100, P.e(z) / Phys.es(P.T(z)) * 100), 0) + ' %';
-    E.bS.textContent = sat ? 'saturada: es nube' : 'sin saturar';
-  }
+  function readouts() { E.z.textContent = nf(S.z, 0) + ' m'; }
   function sync() {
     ctl.forEach(c => c.sync());
     const fog = P.zc < 1, off = P.zc > ZMAX;
@@ -443,9 +441,9 @@ const App = (() => {
     E.base.textContent = fog ? '0 m' : nf(P.zc, 0) + ' m';
     E.rule.textContent = nf(125 * (S.T0 - P.Tr0), 0) + ' m';
     E.tc.textContent = nf(P.Tc, 1) + ' °C';
-    E.note.textContent = fog ? 'Aire saturado en el suelo: hay niebla.' : off ? 'La base queda por encima del dibujo.' : 'La regla rápida da casi lo mismo.';
+    E.note.textContent = fog ? 'Las dos temperaturas coinciden: aire saturado, niebla.' : off ? 'La base queda por encima del dibujo.' : 'La regla rápida da casi lo mismo.';
     icon(E.pauseIc, S.run ? 'pause' : 'play'); E.pauseTx.textContent = S.run ? 'Pausa' : 'Seguir';
-    texLines(E.capF, ['T(z)=T-9{,}8\\,z', 'T_r(z)=T_r-1{,}8\\,z', 'h\\approx125\\,(T-T_r)=' + nt(125 * (S.T0 - P.Tr0), 0) + '\\ \\mathrm{m}']);
+    texLines(E.capF, ['T(z)=T-9{,}8\\,z', 'T_r(z)=T_r-1{,}8\\,z\\qquad(z\\ \\text{en km})', 'h\\approx125\\,(T-T_r)=' + nt(125 * (S.T0 - P.Tr0), 0) + '\\ \\mathrm{m}']);
     readouts();
   }
 
@@ -456,11 +454,11 @@ const App = (() => {
     E.note = h('p', { class: 'note', role: 'status' });
     const scene = h('div', { class: 'scene' }, cv, h('div', { class: 'hud' }, 'Altura de la burbuja ', E.z, spd));
     E.capF = h('div', { class: 'cap-f' });
-    const cap = h('div', { class: 'cap' }, h('div', null, h('h2', null, 'Nivel de condensación'),
-      h('p', null, 'Al subir, la burbuja se enfría 9,8 °C por km. Su punto de rocío baja solo 1,8 °C por km, porque la presión de vapor disminuye con la presión del aire. Donde las dos temperaturas se igualan, el aire se satura y aparece la base de la nube. En las fórmulas, z en km.')), E.capF);
+    const cap = h('div', { class: 'cap' }, h('div', null, h('h2', null, 'Por qué hay dos temperaturas'),
+      h('p', null, 'La temperatura indica lo caliente que está el aire. El punto de rocío, cuánto vapor lleva. Si el aire no está saturado, el punto de rocío es menor: cuanto más seco, más separadas. Al subir, la burbuja se enfría 9,8 °C por km y su punto de rocío solo 1,8 °C por km. Donde se igualan, el aire se satura y nace la nube.')), E.capF);
 
-    const slT = slider({ id: 'n-t', label: 'Temperatura en superficie', min: 0, max: 35, step: 1, get: () => S.T0, set: v => { S.T0 = v; if (S.Tr0 > v) S.Tr0 = v; recalc(); sync(); }, show: v => nf(v, 0) + ' °C' });
-    const slD = slider({ id: 'n-tr', label: 'Punto de rocío en superficie', min: -5, max: 35, step: 1, get: () => S.Tr0, set: v => { S.Tr0 = Math.min(v, S.T0); recalc(); sync(); }, show: v => nf(v, 0) + ' °C' });
+    const slT = slider({ id: 'n-t', label: 'Temperatura en superficie', hint: 'La que marca el termómetro. Sube cuando el Sol calienta el suelo.', min: 0, max: 35, step: 1, get: () => S.T0, set: v => { S.T0 = v; if (S.Tr0 > v) S.Tr0 = v; recalc(); sync(); }, show: v => nf(v, 0) + ' °C' });
+    const slD = slider({ id: 'n-tr', label: 'Punto de rocío en superficie', hint: 'Temperatura a la que este aire se saturaría si se enfriara. Solo depende del vapor que contiene: más vapor, punto de rocío más alto.', min: -5, max: 35, step: 1, get: () => S.Tr0, set: v => { S.Tr0 = Math.min(v, S.T0); recalc(); sync(); }, show: v => nf(v, 0) + ' °C' });
     slT.classList.add('T'); slD.classList.add('Tr');
     E.pauseIc = h('span', { style: 'display:contents' }); E.pauseTx = h('span');
     const pause = h('button', { type: 'button', class: 'btn', id: 'n-pausa', onclick: () => { S.run = !S.run; sync(); } }, E.pauseIc, E.pauseTx);
@@ -471,20 +469,15 @@ const App = (() => {
     const panel = h('aside', { class: 'panel', 'aria-label': 'Mandos' },
       h('div', { class: 'g sliders' }, h('div', { class: 'lb' }, 'Aire en superficie'), slT, slD),
       h('div', { class: 'acts' }, go, pause),
-      h('div', { class: 'g' }, h('div', { class: 'lb' }, 'En superficie'), h('div', { class: 'read' },
-        key('Humedad relativa'), val('hr'),
-        key('Presión de vapor', 'e'), val('e'),
-        key('De saturación', 'e_s'), val('es'))),
+      h('div', { class: 'g' }, h('div', { class: 'lb' }, 'Vapor de agua en superficie'), h('div', { class: 'read' },
+        key('Vapor que hay', 'e'), val('e'),
+        key('Máximo a esa temperatura', 'e_s'), val('es'),
+        key('Humedad relativa', 'e/e_s'), val('hr'))),
       h('div', { class: 'g' }, h('div', { class: 'lb' }, 'Nube'), h('div', { class: 'read' },
         key('Base de la nube'), val('base', 'big'),
         key('Regla rápida', '125\\,(T-T_r)'), val('rule'),
-        key('Temperatura en la base'), val('tc')), E.note),
-      h('div', { class: 'g' }, h('div', { class: 'lb' }, 'La burbuja ahora'), h('div', { class: 'read' },
-        key('Temperatura'), val('bT'),
-        key('Punto de rocío'), val('bD'),
-        key('Humedad relativa'), val('bH'),
-        key('Estado'), val('bS'))));
-    E.bT.style.color = 'var(--T)'; E.bD.style.color = 'var(--Tr)'; E.bH.style.color = 'var(--hr)';
+        key('Temperatura en la base'), val('tc')), E.note));
+    E.hr.style.color = 'var(--hr)';
     root.append(scene, cap, panel);
     recalc(); start();
   }
