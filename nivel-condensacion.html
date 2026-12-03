@@ -102,6 +102,8 @@ input[type=range]::-moz-range-thumb{width:.95rem;height:.95rem;border-radius:50%
   .tab{grid-template-rows:minmax(0,1fr)}
 }
 
+.btn:disabled{opacity:.42;cursor:default}
+
 </style>
 </head>
 <body>
@@ -277,7 +279,7 @@ function label(ctx, t, x, y, o) {     // texto con fondo blanco opcional
 
 /* ---------------------------------------------------------------- la burbuja que sube y la nube que forma */
 const App = (() => {
-  const S = { T0: 25, Tr0: 16, run: true, speed: 1, z: 0, ph: 'sube', tph: 0 };
+  const S = { T0: 25, Tr0: 16, run: false, idle: true, speed: 1, z: 0, ph: 'sube', tph: 1 };
   const VZ = 230;            // metros que sube la burbuja por segundo de animación (ritmo normal)
   const CLOUD = 600;         // espesor de nube que se dibuja (m)
   const TMIN = -20, TMAX = 40, EMAX = 60;      // ejes fijos: temperatura (°C) y presión de vapor (hPa)
@@ -287,7 +289,7 @@ const App = (() => {
 
   const top = () => Math.min(P.zc + CLOUD, ZMAX);
   function recalc() { P = Phys.profile(S.T0, S.Tr0); S.z = Math.min(S.z, top()); }
-  function start() { S.z = 0; S.ph = 'sube'; S.tph = 0; S.run = true; sync(); }
+  function start() { S.z = 0; S.ph = 'sube'; S.tph = 0; S.run = true; S.idle = false; sync(); }
   function advance(dt) {
     S.tph += dt;
     if (S.ph === 'sube') { S.z += VZ * S.speed * dt; if (S.z >= top()) { S.z = top(); S.ph = 'espera'; S.tph = 0; } }
@@ -389,8 +391,14 @@ const App = (() => {
     ctx.save(); ctx.globalAlpha = a;
     for (const [v, c] of sat ? [[Tz, COL.sat]] : [[Tz, COL.T], [Dz, COL.Tr]]) { ctx.beginPath(); ctx.arc(XB(v), yz, 5.5, 0, 2 * Math.PI); ctx.fillStyle = c; ctx.fill(); }
     const vo = { px: rem * 0.95, w: 600, bg: 'rgba(255,255,255,.9)' };
-    label(ctx, nf(Tz, 1) + ' °C', XB(Tz) + 0.65 * rem, yz, { ...vo, al: 'left', c: sat ? COL.sat : COL.T });
-    if (!sat) label(ctx, nf(Dz, 1) + ' °C', XB(Dz) - 0.65 * rem, yz, { ...vo, al: 'right', c: COL.Tr });
+    const hrz = Math.min(100, ez / Phys.es(Tz) * 100), yl = Math.min(yz, G.yb - 0.9 * rem);   // junto al suelo, los rótulos suben un poco para no pisar el eje
+    if (sat) label(ctx, nf(Tz, 1) + ' °C · HR 100 %', XB(Tz) + 0.65 * rem, yl, { ...vo, al: 'left', c: COL.sat });
+    else {
+      label(ctx, nf(Tz, 1) + ' °C', XB(Tz) + 0.65 * rem, yl, { ...vo, al: 'left', c: COL.T });
+      const dy = yl + 1.6 * rem < G.yb ? 1.15 * rem : -1.15 * rem;      // debajo; junto al suelo, encima
+      label(ctx, 'HR ' + nf(hrz, 0) + ' %', XB(Tz) + 0.65 * rem, yl + dy, { ...vo, al: 'left', c: COL.hr });
+    }
+    if (!sat) label(ctx, nf(Dz, 1) + ' °C', XB(Dz) - 0.65 * rem, yl, { ...vo, al: 'right', c: COL.Tr });
     ctx.restore();
 
     /* --- gráfica de presión de vapor: lo que le falta a la burbuja para saturarse */
@@ -437,7 +445,8 @@ const App = (() => {
     E.rule.textContent = nf(125 * (S.T0 - P.Tr0), 0) + ' m';
     E.tc.textContent = nf(P.Tc, 1) + ' °C';
     E.note.textContent = fog ? 'Las dos temperaturas coinciden: aire saturado, niebla.' : off ? 'La base queda por encima del dibujo.' : 'La regla rápida da casi lo mismo.';
-    icon(E.pauseIc, S.run ? 'pause' : 'play'); E.pauseTx.textContent = S.run ? 'Pausa' : 'Seguir';
+    icon(E.pauseIc, S.run || S.idle ? 'pause' : 'play'); E.pauseTx.textContent = S.run || S.idle ? 'Pausa' : 'Seguir';
+    E.pause.disabled = S.idle;
     texLines(E.capF, ['T(z)=T-9{,}8\\,z', 'T_r(z)=T_r-1{,}8\\,z\\qquad(z\\ \\text{en km})', 'h\\approx125\\,(T-T_r)=' + nt(125 * (S.T0 - P.Tr0), 0) + '\\ \\mathrm{m}']);
     readouts();
   }
@@ -459,7 +468,7 @@ const App = (() => {
       get: () => clamp(P.e0 / Phys.es(S.T0) * 100, 20, 100), set: v => { S.Tr0 = v >= 100 ? S.T0 : Math.min(S.T0, Phys.tr(v / 100 * Phys.es(S.T0))); recalc(); sync(); }, show: v => nf(v, 0) + ' %' });
     slT.classList.add('T'); slD.classList.add('hr');
     E.pauseIc = h('span', { style: 'display:contents' }); E.pauseTx = h('span');
-    const pause = h('button', { type: 'button', class: 'btn', id: 'n-pausa', onclick: () => { S.run = !S.run; sync(); } }, E.pauseIc, E.pauseTx);
+    const pause = E.pause = h('button', { type: 'button', class: 'btn', id: 'n-pausa', onclick: () => { S.run = !S.run; sync(); } }, E.pauseIc, E.pauseTx);
     const go = h('button', { type: 'button', class: 'btn pri', id: 'n-soltar', onclick: start }); go.innerHTML = ICON.play + '<span>Soltar la burbuja</span>';
     ctl.push(spd, slT, slD);
     const val = (k, cls) => (E[k] = h('span', { class: 'val' + (cls ? ' ' + cls : '') }));
@@ -477,7 +486,7 @@ const App = (() => {
         key('Temperatura en la base'), val('tc')), E.note));
     E.tr.style.color = 'var(--Tr)';
     root.append(scene, cap, panel);
-    recalc(); start();
+    recalc(); sync();
   }
   function frame(dt, now) {
     if (S.run) advance(dt);
