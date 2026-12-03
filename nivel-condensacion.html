@@ -458,7 +458,7 @@ const App = (() => {
       h('p', null, 'La temperatura indica lo caliente que está el aire. El punto de rocío, cuánto vapor lleva. Si el aire no está saturado, el punto de rocío es menor: cuanto más seco, más separadas. Al subir, la burbuja se enfría 9,8 °C por km y su punto de rocío solo 1,8 °C por km. Donde se igualan, el aire se satura y nace la nube.')), E.capF);
 
     const slT = slider({ id: 'n-t', label: 'Temperatura en superficie', hint: 'La que marca el termómetro. Sube cuando el Sol calienta el suelo.', min: 0, max: 35, step: 1, get: () => S.T0, set: v => { S.T0 = v; if (S.Tr0 > v) S.Tr0 = v; recalc(); sync(); }, show: v => nf(v, 0) + ' °C' });
-    const slD = slider({ id: 'n-tr', label: 'Punto de rocío en superficie', hint: 'Temperatura a la que este aire se saturaría si se enfriara. Solo depende del vapor que contiene: más vapor, punto de rocío más alto.', min: -5, max: 35, step: 1, get: () => S.Tr0, set: v => { S.Tr0 = Math.min(v, S.T0); recalc(); sync(); }, show: v => nf(v, 0) + ' °C' });
+    const slD = slider({ id: 'n-tr', label: 'Punto de rocío en superficie', hint: 'Temperatura a la que este aire se saturaría si se enfriara. Solo depende del vapor que contiene. Subirlo es elegir un aire más húmedo; bajarlo, uno más seco.', min: -5, max: 35, step: 1, get: () => S.Tr0, set: v => { S.Tr0 = Math.min(v, S.T0); recalc(); sync(); }, show: v => nf(v, 0) + ' °C' });
     slT.classList.add('T'); slD.classList.add('Tr');
     E.pauseIc = h('span', { style: 'display:contents' }); E.pauseTx = h('span');
     const pause = h('button', { type: 'button', class: 'btn', id: 'n-pausa', onclick: () => { S.run = !S.run; sync(); } }, E.pauseIc, E.pauseTx);
