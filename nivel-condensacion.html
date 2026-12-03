@@ -410,12 +410,6 @@ const App = (() => {
     ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.6; ctx.stroke(); ctx.restore();
     ctx.strokeStyle = COL.ink; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(c0 + 0.7 * rem, G.cyt + 0.75 * rem); ctx.lineTo(c0 + 2.3 * rem, G.cyt + 0.75 * rem); ctx.stroke();
     label(ctx, c1 - c0 > 17 * rem ? 'saturación (HR 100 %)' : 'saturación', c0 + 2.8 * rem, G.cyt + 0.75 * rem, { px: pxL, al: 'left', c: COL.ink });
-    /* camino de la burbuja en esta gráfica: se enfría (izquierda) y su vapor pierde algo de presión (abajo) */
-    ctx.save(); ctx.globalAlpha = 0.45; ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.beginPath();
-    for (let i = 0; i <= 30; i++) { const zz = zDry * i / 30; ctx[i ? 'lineTo' : 'moveTo'](XC(P.T(zz)), YE(P.e(zz))); }
-    ctx.stroke(); ctx.restore();
-    ctx.beginPath(); ctx.arc(XC(S.T0), YE(P.e0), 4.5, 0, 2 * Math.PI); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.5; ctx.stroke();
-    label(ctx, 'suelo', XC(S.T0) + 0.6 * rem, YE(P.e0) + 0.1 * rem, { px: rem * 0.8, al: 'left', c: COL.mut });
     const px = XC(Tz), py = YE(ez), pys = YE(Phys.es(Tz)), hr = Math.min(100, ez / Phys.es(Tz) * 100);
     ctx.save(); ctx.globalAlpha = a;
     if (!sat) {
@@ -428,6 +422,7 @@ const App = (() => {
     ctx.strokeStyle = COL.T; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(px, py + 7); ctx.lineTo(px, G.cyb); ctx.stroke(); ctx.setLineDash([]);
     sym(ctx, px + 0.6 * rem, G.cyb - 0.8 * rem, 'T', '', COL.T, rem * 1.08);
     ctx.beginPath(); ctx.arc(px, py, 7, 0, 2 * Math.PI); ctx.fillStyle = sat ? COL.sat : COL.ink; ctx.fill();
+    label(ctx, 'burbuja', px + 0.75 * rem, py + 0.1 * rem, { px: rem * 0.82, al: 'left', c: COL.mut });
     label(ctx, 'HR ' + nf(hr, 0) + ' %', px + 0.2 * rem, pys - 0.95 * rem, { px: rem * 0.98, w: 600, al: 'right', c: sat ? COL.sat : COL.hr });
     ctx.restore();
   }
