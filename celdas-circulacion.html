@@ -187,6 +187,11 @@ input[type=range]::-moz-range-thumb{width:.95rem;height:.95rem;border-radius:50%
 @media (max-width:760px),(orientation:portrait) and (max-width:1100px){
   .g.grow .mini.plan{flex:none;height:min(52vw,15rem);min-height:0;max-width:34rem}
 }
+/* portátiles pequeños y tabletas en horizontal: el pie de texto usa todo el ancho */
+@media (min-width:761px) and (max-width:1100px) and (orientation:landscape){
+  .cap{grid-template-columns:minmax(0,1fr)}
+  .cap-f.leg{display:none}
+}
 
 </style>
 </head>
@@ -755,7 +760,7 @@ const APP = (() => {
   }
   const CAP = {
     hadley: 'Celda de Hadley. En superficie el aire va hacia el ecuador y la fuerza de Coriolis lo desvía hacia el oeste: son los alisios. En altura va hacia el polo y se desvía hacia el este, cada vez más rápido, hasta la corriente en chorro subtropical. Como en altura corre más, cada vuelta termina más al este que la anterior.',
-    ferrel: 'Celda de Ferrel. En superficie el aire va hacia el polo y se desvía hacia el este: son los vientos del oeste. En altura vuelve hacia el ecuador, pero allí también sopla del oeste, y más fuerte. Por eso su muelle avanza siempre hacia el este.',
+    ferrel: 'Celda de Ferrel. En superficie el aire va hacia el polo y se desvía hacia el este: son los vientos del oeste. En altura vuelve hacia el ecuador, aunque allí también sopla del oeste. Este muelle es un promedio: un día cualquiera el aire no lo recorre, lo mueven las borrascas y los anticiclones.',
     polar: 'Celda polar. En superficie el aire frío sale del polo y se desvía hacia el oeste: son los vientos polares del este. En altura vuelve hacia el polo desviándose hacia el este. Cerca del polo los paralelos son cortos y el aire los recorre enseguida.'
   };
   function caption() {
