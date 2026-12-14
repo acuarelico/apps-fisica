@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Celdas de circulación en 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&family=Fira+Sans+Condensed:wght@500;600&display=swap">
+<style>
+:root{
+  /* Carta meteorológica: papel blanco, tinta fina; el color se reserva para los vectores */
+  --paper:#ffffff; --panel:#f2f4f6; --ink:#1b2430; --mut:#5c6773; --line:#d5dbe1; --line2:#b9c2cb;
+  --accent:#1f4a66;
+  --v:#2e8b3d; --fp:#1b2430; --fc:#c0392b; --fcf:#2b6a9e; --fr:#7b3fa0; --alta:#d9601a; --baja:#2b6a9e;
+  --f-body:'Fira Sans',system-ui,'Segoe UI',Roboto,Arial,sans-serif;
+  --f-cond:'Fira Sans Condensed','Fira Sans','Arial Narrow',Arial,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+html{font-size:clamp(13px,min(1.14vw,2.4vh),24px)}
+body{background:var(--panel);color:var(--ink);font-family:var(--f-body);display:flex;flex-direction:column;overflow:hidden;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* cabecera */
+.top{flex:none;display:flex;align-items:center;gap:1.4rem;height:3rem;padding:0 1rem;background:var(--paper);border-bottom:1px solid var(--line)}
+.top h1{margin:0;font:600 1.2rem/1 var(--f-cond);letter-spacing:.01em;white-space:nowrap}
+.top .sub{margin-left:auto;font:500 .8rem var(--f-cond);color:var(--mut);letter-spacing:.07em;text-transform:uppercase;white-space:nowrap}
+.tabs{display:flex;gap:.1rem;align-self:stretch}
+.tabs button{border:0;background:none;padding:0 .95rem;color:var(--mut);font-weight:500;border-top:3px solid transparent;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+
+/* estructura de cada pestaña */
+main{flex:1;min-height:0;position:relative}
+.tab{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(21.5rem,29vw,27rem);grid-template-rows:minmax(0,1fr) auto}
+.scene{grid-column:1;grid-row:1;position:relative;min-height:0;background:var(--paper);overflow:hidden}
+.scene canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.viewbar{position:absolute;right:3.3rem;top:.55rem}
+.viewbar .seg button{padding:.24rem .65rem;font-size:.86rem}
+.scene.earth{display:grid;grid-template-columns:minmax(0,1fr) clamp(9.5rem,24%,15rem)}
+.pane{position:relative;min-width:0;min-height:0;overflow:hidden}
+.pane + .pane{border-left:1px solid var(--line)}
+.pane-t{position:absolute;left:.45rem;top:.4rem;max-width:calc(100% - 3.6rem);padding:.15rem .4rem;border-radius:.3rem;background:rgba(255,255,255,.9);font:600 .92rem/1.2 var(--f-cond);letter-spacing:.02em;pointer-events:none}
+.pane-t small{display:block;font:400 .82rem/1.25 var(--f-body);color:var(--mut);letter-spacing:0;margin-top:.1rem}
+.grab{cursor:grab}.grab:active{cursor:grabbing}
+
+/* rótulos sobre la escena */
+.hud{position:absolute;left:.8rem;top:.55rem;font-size:.92rem;color:var(--mut);background:rgba(255,255,255,.88);padding:.1rem .4rem;border-radius:.3rem;pointer-events:none}
+.hud b{color:var(--ink);font-weight:600;font-size:1.12rem;font-variant-numeric:tabular-nums;display:inline-block;min-width:4.6rem}
+.tag{position:absolute;right:.8rem;top:.6rem;font-size:.86rem;color:var(--mut);background:rgba(255,255,255,.88);padding:.1rem .4rem;border-radius:.3rem;pointer-events:none}
+.msg{position:absolute;left:50%;top:3.2rem;transform:translateX(-50%);max-width:90%;background:var(--ink);color:#fff;padding:.4rem .85rem;border-radius:.4rem;font-size:.95rem;text-align:center;pointer-events:none}
+.pp{position:absolute;right:.7rem;top:.55rem;width:2rem;height:2rem;border-radius:50%;border:1px solid var(--line2);background:rgba(255,255,255,.92);display:grid;place-items:center;cursor:pointer;padding:0}
+.pp svg{width:.8rem;height:.8rem;fill:var(--ink)}
+
+/* pie explicativo */
+.cap{grid-column:1;grid-row:2;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:1.4rem;align-items:center;height:8.4rem;padding:.55rem 1.1rem;background:var(--paper);border-top:1px solid var(--line);overflow:hidden}
+.cap h2{margin:0 0 .22rem;font:600 1.14rem/1.2 var(--f-cond);letter-spacing:.01em}
+.cap p{margin:0;font-size:.95rem;line-height:1.37;max-width:70ch}
+.cap-f{display:flex;flex-direction:column;gap:.45rem;align-items:flex-start;justify-content:center;font-size:1.02rem;min-width:0;overflow:hidden}
+.cap-f .katex-display{margin:0;text-align:left}
+.cap-f .katex-display>.katex{text-align:left}
+
+/* panel de mandos */
+.panel{grid-column:2;grid-row:1 / 3;overflow-y:auto;padding:.75rem .9rem .9rem;border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;justify-content:space-between;gap:.62rem}
+.g{display:grid;gap:.36rem}
+.lb{font:500 .78rem/1.2 var(--f-cond);letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+.row{display:grid;grid-template-columns:5.4rem minmax(0,1fr);align-items:center;gap:.5rem}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line2);border-radius:.45rem;overflow:hidden;background:var(--paper)}
+.seg button{border:0;border-left:1px solid var(--line);background:none;padding:.3rem .3rem;font-size:.92rem;cursor:pointer;white-space:nowrap}
+.seg button:first-child{border-left:0}
+.seg button.on{background:var(--ink);color:#fff;font-weight:500}
+.chips{display:grid;grid-template-columns:.72fr 1.2fr 1fr 1.04fr;gap:.3rem}
+.chips button{border:1px solid var(--line2);background:var(--paper);border-radius:1rem;padding:.28rem 0;font:500 .9rem var(--f-cond);cursor:pointer;white-space:nowrap;min-width:0}
+.chips button.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);font-weight:600}
+
+/* tabla de fuerzas */
+.fhead{display:flex;justify-content:space-between;align-items:baseline}
+.fhead .u{font-size:.8rem;color:var(--mut)}
+.fr{display:grid;grid-template-columns:1.45rem 2.2rem minmax(0,1fr) 2.4rem 3.3rem;align-items:center;gap:.35rem;min-height:1.62rem}
+.fr .ar{display:block;width:1.05rem;height:3px;background:currentColor;position:relative}
+.fr .ar::after{content:"";position:absolute;left:100%;top:-3.5px;border-left:7px solid currentColor;border-top:5px solid transparent;border-bottom:5px solid transparent}
+.fr .fn{font-size:.93rem;white-space:nowrap}
+.fr .fn small{color:var(--mut);font-size:.78rem}
+.fr .fv{text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+.fr.dim .fv,.fr.dim .fs{opacity:.35}
+.tg{appearance:none;-webkit-appearance:none;width:2.2rem;height:1.22rem;border-radius:1rem;background:#c3cad2;position:relative;cursor:pointer;margin:0;transition:background .15s}
+.tg::after{content:"";position:absolute;top:.13rem;left:.13rem;width:.96rem;height:.96rem;border-radius:50%;background:#fff;transition:transform .15s}
+.tg:checked{background:var(--ink)}
+.tg:checked::after{transform:translateX(.98rem)}
+
+/* deslizadores */
+.sl{display:grid;gap:.02rem}
+.sl-h{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;font-size:.93rem}
+.sl-h output{font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sl-r{display:grid;grid-template-columns:1rem minmax(0,1fr) 1rem;align-items:center;gap:.35rem}
+.pm{border:0;background:none;padding:0;font-size:1.15rem;line-height:1.25rem;height:1.25rem;cursor:pointer;text-align:center}
+input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:1.25rem;background:transparent;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--ink);border-radius:1px}
+input[type=range]::-moz-range-track{height:2px;background:var(--ink);border-radius:1px}
+input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:1.05rem;height:1.05rem;border-radius:50%;background:#fff;border:1.5px solid var(--ink);margin-top:calc(1px - .525rem)}
+input[type=range]::-moz-range-thumb{width:.95rem;height:.95rem;border-radius:50%;background:#fff;border:1.5px solid var(--ink)}
+.sl-m{position:relative;height:.95rem;margin:-.1rem 1.35rem 0;font-size:.74rem;color:var(--mut)}
+.sl-m button{position:absolute;top:0;transform:translateX(-50%);border:0;background:none;padding:0;color:inherit;cursor:pointer;white-space:nowrap}
+.sl.off{opacity:.36}
+
+/* acciones y lecturas */
+.acts{display:grid;grid-template-columns:1.6fr 1fr;gap:.4rem}
+.btn{border:1px solid var(--ink);background:var(--paper);border-radius:.5rem;padding:.42rem .6rem;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;white-space:nowrap}
+.btn.pri{background:var(--ink);color:#fff}
+.btn svg{width:.85rem;height:.85rem;fill:currentColor;flex:none}
+.read{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.12rem .6rem;align-items:baseline;font-size:.94rem}
+.read .k{color:var(--mut)}
+.read .val{text-align:right;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.read .big{font-size:1.38rem;font-weight:600}
+.gauge{grid-column:1 / 3;height:.7rem;position:relative;margin:.1rem 0 .95rem;border-bottom:1px solid var(--line2)}
+.gauge i{position:absolute;left:0;bottom:0;height:.42rem;background:var(--v)}
+.gauge u{position:absolute;bottom:-.3rem;height:1rem;width:0;border-left:1.5px dashed var(--ink)}
+.gauge span{position:absolute;top:.85rem;transform:translateX(-50%);font-size:.72rem;color:var(--mut);white-space:nowrap}
+.note{font-size:.8rem;line-height:1.35;color:var(--mut);margin:0}
+.mini{width:100%;aspect-ratio:1.55;position:relative;background:var(--paper);border:1px solid var(--line);border-radius:.4rem;overflow:hidden}
+.mini canvas{position:absolute;inset:0;width:100%;height:100%}
+.panel .g.grow{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
+.g.grow .mini{flex:1 1 auto;aspect-ratio:auto;min-height:10rem;max-height:26rem}
+.panel.airy{gap:.95rem}
+
+/* KaTeX dentro del panel */
+.fs .katex{font-size:1.05em}
+
+/* pantallas estrechas: escena arriba, mandos debajo y explicación al final */
+@media (max-width:760px),(orientation:portrait) and (max-width:1100px){
+  html{font-size:15px}
+  body{display:block;overflow:auto}
+  .top{height:auto;flex-wrap:wrap;gap:.2rem 1rem;padding:.45rem .7rem 0}
+  .top .sub{display:none}
+  .tabs{width:100%;align-self:auto}
+  .tabs button{flex:1;padding:.4rem .2rem;font-size:.92rem;border-top:0}
+  main{position:static}
+  .tab{position:static;display:flex;flex-direction:column}
+  .scene{flex:none;position:sticky;top:0;height:46vh;min-height:17rem;z-index:3;border-bottom:1px solid var(--line)}
+  .scene.ek{height:52vh;min-height:19rem}
+  .scene.ek .pane-t{display:none}
+  .viewbar{right:auto;left:.5rem}
+  .scene.earth{grid-template-columns:minmax(0,1fr) 8.4rem}
+  .pane-t small,.tag{display:none}
+  .panel{order:2;border-left:0;overflow:visible;justify-content:flex-start;gap:.7rem}
+  .panel .sliders{order:-1}
+  .cap{order:3;height:auto;grid-template-columns:minmax(0,1fr);gap:.5rem;padding:.8rem .9rem 1.2rem;border-top:1px solid var(--line)}
+}
+/* móvil en horizontal: sin la franja de texto, para que la escena tenga altura */
+@media (min-width:761px) and (max-height:480px){
+  .cap{display:none}
+  .tab{grid-template-rows:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce){.tg,.tg::after{transition:none}}
+
+/* ---- propio de «Celdas de circulación en 3D» */
+:root{--sup:#2e8b3d;--alt:#3558b8}
+.chips3{grid-template-columns:1fr 1fr 1.18fr}
+.row.tgl{grid-template-columns:minmax(0,1fr) auto}
+.row.tgl .lb{text-transform:none;letter-spacing:0;font:400 .93rem/1.2 var(--f-body);color:var(--ink)}
+.cap-f.leg{gap:.3rem;font-size:.9rem;line-height:1.3;color:var(--mut)}
+.cap-f.leg div{display:flex;align-items:center;gap:.55rem}
+.cap-f.leg i{flex:none;display:block;width:1.9rem;height:3px;border-radius:2px}
+.cap-f.leg i.s{background:var(--sup)}
+.cap-f.leg i.a{background:var(--alt)}
+.cap-f.leg i.c{height:.8rem;border:1px solid var(--line2);border-radius:0;background:#eef2f6}
+.mini.plan{aspect-ratio:1.9}
+.g.grow .mini.plan{min-height:8.5rem;max-height:30rem}
+.read .val{white-space:normal}
+@media (max-width:760px),(orientation:portrait) and (max-width:1100px){
+  .scene{height:54vh;min-height:19rem}
+  .mini.plan{aspect-ratio:1.8}
+}
+.read .k small{display:block;font-size:.82rem;color:var(--ink);font-weight:500}
+/* móvil en horizontal: solo los mandos, compactos, a la derecha de la escena */
+@media (min-width:761px) and (max-height:480px){
+  .panel{justify-content:flex-start;gap:.7rem}
+  .chips button{font-size:.82rem}
+  .panel .mini,.panel .note,.panel .g.grow>.lb,.pane-t small{display:none}
+  .panel .g.grow{flex:none}
+}
+.panel .g.grow>.lb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:760px),(orientation:portrait) and (max-width:1100px){
+  .g.grow .mini.plan{flex:none;height:min(52vw,15rem);min-height:0;max-width:34rem}
+}
+
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Celdas de circulación en 3D</h1>
+  <span class="sub">Física de la Atmósfera</span>
+</header>
+<main></main>
+<script>
+const LAND=[[-900,345,-875,336,-875,333,-872,332,-873,335,-859,335,-849,330,-863,327,-865,321,-881,327,-892,327,-893,331,-899,329,-897,327,-900,325,900,325,887,323,897,315,896,312,887,313,868,308,852,299,845,303,831,299,829,301,818,299,810,291,816,288,815,281,811,281,809,276,811,274,802,272,800,266,793,265,791,260,784,255,777,277,780,284,784,289,792,290,818,306,822,313,816,312,813,308,801,303,797,309,784,307,771,299,775,296,756,294,757,298,749,298,743,296,711,295,676,274,684,273,691,269,700,271,707,265,707,261,703,256,700,242,691,232,674,217,668,214,661,216,650,210,649,204,638,199,637,196,647,184,645,175,632,172,631,184,634,184,631,189,624,191,627,198,621,200,605,194,611,202,608,205,595,196,590,196,588,194,595,187,599,186,604,189,612,187,613,185,606,183,596,175,601,172,610,158,609,155,606,153,610,149,608,141,606,141,593,123,579,114,554,107,552,102,549,101,549,107,543,109,529,99,528,95,544,76,547,67,546,58,526,43,525,50,517,53,513,61,504,63,505,67,500,67,496,46,499,46,502,37,515,28,521,6,518,6,507,14,500,32,493,42,492,39,494,57,486,85,477,79,471,80,472,91,457,114,452,114,451,109,435,107,432,101,425,97,411,83,402,79,399,52,388,40,383,45,368,80,363,107,352,104,346,110,348,112,347,114,337,120,332,127,307,125,287,129,282,136,274,132,258,139,251,151,240,150,244,138,251,133,254,124,255,130,258,129,259,120,270,121,282,132,284,121,294,118,299,112,289,101,288,95,276,86,262,82,261,78,243,70,217,63,213,76,213,84,196,106,192,118,187,121,176,140,173,140,175,148,170,138,162,149,178,120,178,116,184,110,187,93,192,90,196,80,217,62,214,59,223,52,256,60,255,53,239,21,201,-13,196,-23,194,-30,197,-34,196,-42,202,-54,204,-73,200,-81,174,-99,178,-110,177,-121,163,-129,165,-131,162,-142,150,-156,141,-164,129,-170,113,-169,98,-174,91,-169,91,-158,76,-135,71,-111,59,-90,61,-72,68,-60,68,-54,64,-46,66,-43,60,-25,44,-6,49,15,43,24,35,22,29,21,22,31,13,31,-10,24,-23,26,-40,22,-62,36,-74,54,-83,61,-84,68,-88,74,-82,81,-81,91,-85,109,-72,131,-48,150,-49,156,-47,163,-35,171,-30,179,-11,176,7,183,48,187,51,186,51,184,56,185,53,182,55,178,52,169,76,161,79,157,95,151,100,155,101,161,108,164,145,154,155,158,160,155,169,155,173,158,180,173,181,183,174,184,163,181,159,183,148,181,138,183,132,191,134,195,131,197,136,202,144,202,146,206,156,205,168,210,176,210,192,205,202,205,209,210,207,213,183,226,191,231,188,233,196,236,175,231,175,228,183,227,182,226,169,222,167,223,168,225,162,227,168,229,166,230,154,233,148,225,144,225,138,213,144,205,138,205,132,201,130,204,125,205,119,203,122,201,119,200,113,201,120,188,116,190,117,187,114,187,116,182,112,182,108,184,106,192,97,201,98,209,80,218,75,225,70,224,70,228,66,229,62,227,63,220,76,210,80,210,79,208,92,201,91,199,84,202,82,199,86,197,85,195,81,190,78,190,81,195,77,200,61,209,53,215,51,220,44,222,33,216,16,215,15,209,4,205,-1,197,1,194,-11,183,-22,183,-27,180,-33,185,-44,184,-44,191,-48,194,-44,204,-47,215,-40,219,-10,217,-7,220,-6,230,-15,238,-22,240,-23,243,-8,243,-10,249,-5,247,7,251,8,255,19,258,24,265,41,268,44,270,41,278,43,286,53,289,51,284,55,282,48,277,50,273,55,270,63,272,71,269,88,274,98,272,106,276,105,284,108,287,113,289,117,285,121,285,122,292,117,293,117,296,140,297,146,300,140,303,114,299,107,304,108,309,105,313,108,316,127,326,120,330,111,329,106,325,107,322,89,314,86,307,94,300,89,295,84,294,79,281,73,281,70,277,65,277,52,297,42,292,35,290,28,293,25,310,53,322,74,339,96,349,115,351,123,355,141,356,156,352,150,351,156,348,161,350,201,340,206,334,200,331,192,330,166,333,174,330,175,322,185,319,183,324,186,326,198,323,202,324,199,327,210,332,220,330,223,334,218,337,221,340,217,343,231,341,234,338,228,338,228,335,232,333,269,344,272,344,267,341,294,344,300,341,305,345,300,348,303,349,343,340,346,343,335,347,336,350,333,355,350,365,363,364,364,361,359,357,364,352,363,345,368,342,356,332,362,331,375,339,372,342,375,345,369,345,368,348,372,353,366,357,374,361,373,364,378,361,376,357,382,356,380,359,388,361,407,359,403,363,403,368,434,370,430,372,436,376,504,382,510,386,522,388,530,387,524,386,535,385,536,382,555,384,571,379,569,377,547,371,565,370,568,367,578,369,616,365,616,369,635,368,643,365,645,362,642,360,656,354,661,359,669,357,699,357,696,362,702,364,748,361,765,354,795,354,799,352,799,349,805,347,839,348,848,343,854,345,850,348,852,350,893,347,-900,345],[-453,347,-453,342,-446,346,-440,343,-442,339,-437,336,-428,344,-428,349,-413,348,-406,346,-410,341,-406,338,-407,336,-417,332,-429,333,-437,324,-450,320,-454,318,-454,315,-466,310,-471,304,-473,295,-466,294,-461,285,-454,286,-425,277,-411,276,-411,266,-400,256,-393,263,-399,273,-391,276,-383,283,-387,290,-393,294,-387,299,-391,312,-369,312,-357,306,-348,305,-346,295,-338,291,-331,294,-323,302,-307,285,-309,282,-287,273,-285,269,-279,266,-278,261,-300,251,-332,251,-356,234,-343,241,-325,246,-321,244,-326,240,-322,231,-308,229,-303,235,-299,230,-327,218,-331,218,-331,222,-322,226,-336,226,-335,224,-353,215,-354,212,-350,208,-369,205,-360,205,-370,204,-375,195,-378,197,-375,192,-380,186,-379,190,-382,196,-382,190,-385,191,-382,190,-379,178,-407,157,-407,150,-400,134,-402,126,-406,126,-409,129,-414,139,-415,146,-420,150,-426,148,-432,152,-446,152,-448,151,-446,146,-451,146,-469,149,-483,142,-487,137,-486,129,-489,112,-481,97,-472,91,-460,94,-454,96,-451,105,-435,108,-434,104,-439,91,-441,93,-442,83,-445,79,-425,80,-417,76,-419,56,-411,45,-407,44,-398,48,-384,43,-378,47,-375,55,-367,56,-359,62,-356,61,-360,57,-358,45,-355,49,-357,55,-351,57,-350,61,-341,53,-331,53,-324,50,-322,53,-309,54,-314,52,-312,50,-304,47,-303,43,-295,40,-286,30,-270,29,-257,21,-253,10,-250,9,-253,1,-252,0,-243,-1,-243,-6,-239,-3,-225,-8,-223,-13,-217,-12,-200,-14,-186,-24,-178,-26,-174,-37,-176,-45,-193,-65,-196,-89,-205,-110,-210,-115,-223,-117,-238,-124,-242,-129,-244,-143,-269,-172,-281,-174,-292,-170,-292,-172,-286,-176,-284,-185,-289,-191,-296,-194,-312,-194,-311,-203,-314,-205,-326,-205,-325,-210,-319,-210,-317,-213,-326,-217,-328,-225,-336,-228,-338,-232,-328,-236,-330,-241,-346,-254,-341,-262,-354,-264,-357,-269,-375,-261,-376,-258,-375,-255,-378,-243,-371,-235,-378,-233,-373,-229,-372,-221,-366,-222,-364,-212,-367,-211,-369,-217,-372,-216,-366,-196,-368,-186,-366,-186,-357,-162,-357,-144,-355,-138,-351,-99,-352,-92,-357,-87,-380,-73,-399,-36,-406,-31,-405,-28,-407,-24,-399,-13,-405,-11,-405,-5,-400,4,-394,7,-392,13,-386,19,-391,42,-398,45,-402,40,-400,38,-404,36,-405,39,-418,42,-425,50,-426,48,-428,50,-429,55,-438,65,-437,66,-456,70,-473,81,-483,78,-517,91,-527,100,-526,107,-530,114,-546,128,-546,132,-561,145,-566,156,-569,158,-574,159,-573,151,-558,133,-553,121,-547,117,-550,114,-561,124,-562,130,-575,139,-571,143,-578,148,-586,165,-593,170,-603,173,-622,202,-623,214,-620,228,-623,241,-616,240,-613,235,-614,245,-637,254,-639,262,-646,264,-647,268,-660,277,-670,291,-683,291,-699,298,-736,304,-741,303,-740,300,-759,296,-757,304,-752,305,-753,306,-770,297,-766,294,-771,291,-792,280,-824,272,-789,288,-785,295,-795,292,-802,295,-810,293,-809,298,-819,299,-831,307,-823,316,-804,319,-808,322,-804,324,-825,322,-841,328,-822,333,-818,333,-819,330,-808,331,-834,342,-831,344,-816,347,-810,352,-783,357,-772,353,-718,351,-683,344,-649,351,-646,349,-641,352,-629,347,-622,351,-621,347,-607,349,-576,345,-569,342,-577,340,-550,340,-544,337,-539,339,-544,342,-541,343,-531,344,-507,338,-492,339,-493,342,-488,343,-481,341,-481,336,-477,340,-473,340,-471,345,-482,350,-482,356,-476,360,-464,357,-458,351,-462,349,-453,347],[-900,-424,-895,-421,-872,-423,-850,-419,-790,-427,-743,-428,-716,-425,-714,-423,-768,-418,-764,-410,-784,-406,-753,-407,-732,-402,-748,-397,-777,-395,-790,-390,-792,-384,-757,-387,-731,-382,-731,-377,-725,-376,-722,-378,-676,-372,-599,-372,-570,-369,-561,-374,-503,-377,-501,-374,-513,-371,-518,-363,-482,-368,-450,-367,-446,-363,-426,-367,-407,-369,-401,-366,-381,-370,-345,-365,-336,-360,-343,-349,-338,-343,-339,-337,-336,-334,-315,-323,-289,-316,-286,-318,-288,-319,-310,-324,-313,-327,-311,-331,-319,-333,-328,-340,-316,-346,-309,-354,-304,-368,-322,-376,-353,-383,-386,-384,-368,-390,-390,-392,-390,-396,-383,-399,-298,-412,-291,-416,-249,-409,-214,-410,-204,-407,-143,-402,-148,-396,-178,-397,-179,-392,-144,-383,-100,-378,-79,-372,-77,-371,-82,-369,-81,-367,-61,-362,-51,-356,-37,-358,-34,-355,-22,-357,-3,-356,-1,-358,39,-349,48,-350,54,-354,67,-350,76,-352,96,-349,113,-353,135,-352,160,-348,169,-343,193,-349,273,-329,282,-330,294,-336,307,-340,320,-337,344,-340,348,-346,339,-352,345,-353,340,-359,349,-361,355,-360,369,-349,388,-347,396,-342,414,-336,434,-336,440,-331,448,-336,479,-337,499,-336,514,-328,531,-335,568,-329,578,-333,599,-336,616,-332,644,-334,674,-331,675,-327,687,-335,727,-335,733,-339,744,-342,763,-344,771,-343,808,-353,837,-354,856,-358,846,-368,830,-372,818,-381,817,-385,824,-391,835,-394,809,-396,799,-405,847,-419,891,-422,-900,-424],[-135,418,-104,414,-157,410,-115,410,-110,409,-116,406,-79,410,-61,406,-100,401,-89,401,-99,394,-98,388,-92,385,-108,383,-99,380,-98,376,-103,376,-97,371,-108,371,-102,369,-104,367,-118,367,-112,361,-124,362,-111,357,-109,353,-118,352,-128,357,-126,354,-132,351,-112,351,-139,342,-159,341,-171,333,-199,327,-206,317,-214,313,-212,310,-217,300,-224,300,-231,304,-241,304,-246,307,-258,318,-261,326,-268,331,-267,334,-270,336,-265,342,-257,344,-254,350,-267,346,-273,348,-272,354,-257,353,-279,358,-274,363,-287,374,-306,381,-343,380,-357,385,-334,387,-355,388,-366,390,-366,392,-329,397,-327,399,-340,401,-301,410,-265,409,-252,412,-223,408,-234,411,-234,413,-217,416,-135,418],[718,-69,720,-73,723,-71,727,-75,732,-95,744,-102,748,-112,754,-112,755,-117,766,-130,768,-141,764,-158,747,-189,742,-189,732,-195,724,-192,725,-189,718,-194,703,-190,698,-181,691,-178,691,-172,684,-176,689,-168,689,-164,680,-174,676,-172,671,-163,657,-157,631,-161,621,-165,618,-169,599,-170,590,-175,583,-175,575,-171,579,-161,573,-143,567,-131,569,-133,567,-128,571,-131,567,-122,571,-109,571,-113,584,-104,604,-98,615,-82,617,-86,619,-85,618,-83,619,-81,621,-82,628,-71,635,-69,642,-74,648,-75,647,-72,653,-63,663,-61,659,-56,662,-56,676,-61,682,-59,685,-62,680,-67,677,-75,701,-89,704,-87,709,-75,711,-55,713,-53,714,-56,718,-69],[-433,366,-429,363,-424,367,-412,369,-403,364,-404,360,-389,364,-371,359,-370,357,-361,358,-340,351,-335,346,-344,344,-309,334,-320,325,-334,332,-340,331,-341,328,-327,322,-323,317,-325,313,-344,319,-331,310,-355,315,-374,323,-389,321,-393,323,-389,327,-370,327,-371,329,-363,336,-365,339,-384,344,-381,346,-395,351,-407,349,-443,352,-448,354,-442,356,-449,356,-451,361,-442,368,-429,369,-433,366],[671,-6,672,-14,677,-17,681,-12,692,-9,723,-19,730,-27,738,-30,739,-33,735,-34,736,-37,744,-46,754,-51,750,-53,740,-51,730,-40,724,-38,716,-41,717,-45,713,-47,696,-40,688,-42,693,-37,690,-27,668,-18,665,-21,660,-14,668,-11,661,-11,653,-5,662,-2,671,-6],[-342,416,-309,412,-338,408,-327,408,-356,399,-385,397,-378,396,-381,395,-377,393,-399,386,-389,384,-403,381,-447,382,-448,385,-439,386,-441,390,-425,388,-440,392,-425,397,-435,401,-409,402,-438,403,-458,409,-427,413,-416,412,-412,414,-397,416,-342,416],[-571,366,-573,363,-562,365,-555,362,-550,365,-541,358,-538,360,-542,365,-527,363,-522,355,-505,350,-505,348,-514,348,-510,346,-512,344,-536,346,-567,343,-581,346,-587,350,-562,352,-590,353,-592,355,-581,357,-597,358,-589,364,-571,366],[-15,293,-20,288,-10,288,-16,280,-10,280,2,265,8,264,5,259,7,256,3,254,-29,251,-17,257,-26,260,-21,262,-24,264,-23,267,-15,267,-15,270,-24,274,-25,279,-28,277,-31,284,-25,293,-15,293],[-281,253,-284,249,-281,251,-277,250,-279,248,-267,246,-269,243,-265,243,-263,238,-265,233,-271,234,-271,239,-277,234,-280,235,-276,237,-281,238,-296,238,-294,241,-296,243,-287,254,-279,258,-277,258,-281,253],[589,9,595,5,589,4,588,-4,583,-7,581,-20,580,-18,574,-21,566,-16,560,-17,559,-15,551,-15,545,2,548,10,552,8,556,9,557,13,565,16,584,35,596,27,587,16,589,9],[626,7,618,1,601,1,600,-3,605,-7,617,-3,608,-10,616,-27,611,-26,614,-22,607,-23,605,-13,602,-15,602,-28,597,-27,597,-17,594,-14,600,3,604,7,615,4,626,7],[705,186,701,176,686,173,679,167,676,169,675,173,655,169,660,166,653,155,651,157,652,162,647,166,663,177,678,178,684,187,687,184,697,191,702,206,707,207,710,200,705,186],[873,-181,877,-186,877,-183,884,-189,893,-188,890,-196,886,-196,880,-206,875,-207,873,-206,876,-202,874,-200,869,-198,873,-194,873,-187,863,-173,872,-176,873,-181],[607,93,611,92,613,85,608,80,609,72,620,69,620,63,616,65,615,68,613,66,610,69,603,69,605,73,600,75,599,82,601,80,604,93,607,93],[632,42,633,36,631,31,629,36,627,34,627,28,621,31,621,37,618,39,614,37,610,34,612,40,627,45,627,49,631,46,632,42],[-473,385,-458,384,-454,382,-455,380,-446,378,-406,379,-400,377,-399,375,-402,373,-441,372,-462,374,-464,379,-469,382,-486,384,-484,386,-473,385],[250,-68,252,-79,248,-79,249,-84,235,-125,227,-128,220,-125,217,-107,222,-100,220,-87,222,-81,232,-79,239,-73,246,-60,250,-68],[718,254,723,245,716,247,713,239,718,234,718,231,714,234,710,230,711,248,708,260,708,267,713,269,711,271,713,272,718,254],[288,354,268,354,258,357,257,360,272,368,268,369,280,373,278,375,306,381,341,385,344,383,292,372,277,362,278,358,288,354],[-73,332,-74,329,-68,326,-93,317,-114,320,-109,322,-120,324,-111,325,-122,328,-118,331,-111,332,-103,329,-95,331,-73,332],[-541,381,-529,380,-529,377,-532,375,-569,372,-569,374,-559,376,-582,375,-589,376,-577,382,-545,377,-552,382,-548,384,-541,381],[865,-205,871,-207,864,-217,865,-219,857,-221,853,-230,842,-233,833,-231,835,-226,853,-215,860,-205,864,-202,865,-205],[529,-29,524,-29,513,-21,493,9,477,25,476,27,487,26,503,10,508,10,519,1,517,-4,531,-15,529,-29],[720,221,727,222,728,216,720,215,716,210,708,213,705,208,700,208,699,213,702,217,707,217,710,228,720,221],[-435,398,-429,397,-454,391,-470,394,-466,397,-480,399,-484,401,-471,405,-474,406,-462,406,-439,402,-435,398],[-339,-269,-325,-273,-328,-276,-335,-274,-341,-278,-361,-272,-373,-264,-356,-270,-347,-263,-343,-263,-339,-269],[-363,99,-350,98,-342,93,-343,91,-355,91,-357,88,-362,91,-372,92,-362,93,-367,98,-363,99],[-398,114,-371,101,-389,99,-385,102,-396,108,-409,111,-411,112,-409,113,-425,109,-411,116,-398,114],[-342,-355,-344,-361,-355,-363,-375,-360,-375,-358,-370,-356,-360,-356,-359,-348,-351,-344,-342,-355],[727,-204,741,-204,742,-210,740,-216,738,-215,734,-218,730,-218,724,-206,724,-204,727,-204],[760,-27,749,-32,742,-29,749,-28,750,-25,754,-27,758,-24,758,-21,761,-21,760,-27],[-426,328,-401,319,-413,318,-416,321,-428,315,-429,318,-436,318,-432,320,-429,329,-426,328],[-502,369,-486,367,-490,365,-483,363,-484,358,-492,356,-512,363,-502,364,-508,367,-502,369],[-602,357,-615,355,-630,359,-620,368,-625,371,-608,372,-588,371,-578,367,-596,363,-602,357],[91,399,108,395,95,393,86,384,69,387,73,389,66,390,52,398,85,400,91,399],[543,-34,553,-34,554,-32,579,-42,573,-44,553,-41,527,-34,530,-29,543,-34],[-226,-390,-220,-392,-217,-400,-252,-405,-271,-403,-255,-398,-243,-390,-226,-390],[-492,384,-489,381,-491,375,-504,375,-504,378,-513,378,-513,382,-492,384],[-500,392,-498,390,-507,390,-526,392,-521,393,-527,397,-518,396,-500,392],[406,31,402,30,399,34,401,49,404,46,409,38,406,31],[606,114,604,110,601,114,603,123,607,126,610,125,606,114],[-34,261,-50,259,-46,264,-48,269,-38,276,-28,273,-34,261],[-466,364,-471,360,-477,360,-480,365,-477,369,-453,369,-466,364],[725,378,721,374,695,373,685,376,688,380,694,381,725,378],[-581,388,-582,384,-586,383,-607,379,-614,381,-606,384,-581,388],[127,402,137,400,130,398,92,399,87,402,102,403,127,402],[-298,-400,-301,-405,-329,-403,-309,-402,-303,-398,-298,-400],[-495,-360,-484,-360,-481,-363,-497,-362,-512,-359,-495,-360],[-900,-83,894,-85,893,-83,897,-82,-899,-80,-900,-83],[-618,243,-628,244,-640,250,-642,254,-629,251,-618,243],[500,394,475,395,456,402,480,406,501,399,500,394],[-796,-397,-806,-398,-819,-393,-806,-392,-796,-397],[-382,366,-399,364,-404,367,-402,369,-382,366],[525,392,497,390,510,397,527,394,525,392]];
+/* ---------------------------------------------------------------- utilidades comunes */
+const COL = { v: '#2e8b3d', fp: '#1b2430', fc: '#c0392b', fcf: '#2b6a9e', fr: '#7b3fa0', alta: '#d9601a', baja: '#2b6a9e',
+  ink: '#1b2430', mut: '#5c6773', iso: '#8d98a4', soft: '#c9d0d7' };
+const SANS = "'Fira Sans', Arial, sans-serif";
+const MATH = "KaTeX_Math, 'Times New Roman', serif";
+/* con «movimiento reducido» solo se quitan las transiciones de cámara: el movimiento de la simulación es el contenido y tiene su botón de pausa */
+const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const REM = (() => { let v = 16; const upd = () => { v = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; }; window.addEventListener('resize', upd); upd(); return () => v; })();
+
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in (attrs || {})) {
+    const v = attrs[k];
+    if (v === false || v == null) continue;
+    if (k === 'class') e.className = v;
+    else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : document.createTextNode(c));
+  return e;
+}
+/* números con coma decimal y signo menos tipográfico */
+const nf = (x, d = 1) => { const s = x.toFixed(d); return (+s === 0 ? s.replace('-', '') : s).replace('.', ',').replace('-', '−'); };
+const nt = (x, d = 1) => x.toFixed(d).replace('.', '{,}');
+function sciTex(x, d = 2) {
+  const e = Math.floor(Math.log10(Math.abs(x))), m = x / Math.pow(10, e);
+  return m.toFixed(d).replace('.', '{,}') + '\\times10^{' + e + '}';
+}
+/* fórmula en tipografía LaTeX (KaTeX); si la biblioteca no carga, texto plano */
+function tex(el, src, display) {
+  if (el._src === src) return;
+  el._src = src;
+  if (window.katex) {
+    try { window.katex.render(src, el, { displayMode: !!display, throwOnError: false }); return; } catch (err) { /* texto plano */ }
+  }
+  el.textContent = src.replace(/\\(?:mathrm|text)\{([^}]*)\}/g, '$1').replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)')
+    .replace(/\\times/g, '×').replace(/\\,|\\ |\\quad/g, ' ').replace(/\\[a-zA-Z]+/g, m => ({ '\\alpha': 'α', '\\varphi': 'φ', '\\rho': 'ρ', '\\Delta': 'Δ', '\\Omega': 'Ω', '\\delta': 'δ', '\\gamma': 'γ', '\\le': '≤', '\\approx': '≈', '\\cos': 'cos', '\\tan': 'tan', '\\sqrt': '√', '\\pi': 'π' }[m] || '')).replace(/[{}]/g, '');
+}
+function texLines(box, lines) {
+  while (box.children.length < lines.length) box.append(h('div'));
+  [...box.children].forEach((c, i) => { c.hidden = i >= lines.length; if (i < lines.length) tex(c, lines[i], true); });
+}
+
+/* ---- mandos */
+function seg(id, label, opts, get, set) {
+  const box = h('div', { class: 'seg', id, role: 'radiogroup', 'aria-label': label });
+  const bs = opts.map(([v, t]) => { const b = h('button', { type: 'button', role: 'radio', onclick: () => set(v) }, t); b._v = v; box.append(b); return b; });
+  box.sync = () => bs.forEach(b => { const on = b._v === get(); b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+  box.sync();
+  return box;
+}
+function slider(o) {           // {id, label, min, max, step, get, set, show, marks}
+  const out = h('output', { for: o.id }), inp = h('input', { type: 'range', id: o.id, min: o.min, max: o.max, step: o.step });
+  const sync = () => { inp.value = o.get(); out.textContent = o.show(o.get()); };
+  const put = v => { o.set(clamp(+(+v).toFixed(6), o.min, o.max)); sync(); };
+  inp.addEventListener('input', () => put(inp.value));
+  const box = h('div', { class: 'sl' },
+    h('div', { class: 'sl-h' }, h('label', { for: o.id }, o.label), out),
+    h('div', { class: 'sl-r' },
+      h('button', { type: 'button', class: 'pm', 'aria-label': 'Menos: ' + o.label, onclick: () => put(o.get() - o.step) }, '−'), inp,
+      h('button', { type: 'button', class: 'pm', 'aria-label': 'Más: ' + o.label, onclick: () => put(o.get() + o.step) }, '+')));
+  if (o.marks) box.append(h('div', { class: 'sl-m' }, o.marks.map(([v, t]) =>
+    h('button', { type: 'button', style: 'left:' + ((v - o.min) / (o.max - o.min) * 100) + '%', onclick: () => put(v) }, t))));
+  box.sync = sync;
+  box.enable = on => { box.classList.toggle('off', !on); inp.disabled = !on; box.querySelectorAll('button').forEach(b => { b.disabled = !on; }); };
+  sync();
+  return box;
+}
+function toggle(id, label, get, set) {
+  const inp = h('input', { type: 'checkbox', class: 'tg', id, 'aria-label': label });
+  inp.addEventListener('change', () => set(inp.checked));
+  inp.sync = () => { inp.checked = get(); };
+  inp.sync();
+  return inp;
+}
+const ICON = {
+  play: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z"/></svg>',
+  pause: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 1.5h4v13h-4zM9.5 1.5h4v13h-4z"/></svg>'
+};
+function icon(el, name) { if (el._ic !== name) { el._ic = name; el.innerHTML = ICON[name]; } }
+function group(label, ...kids) { return h('div', { class: 'g' }, label ? h('div', { class: 'lb' }, label) : null, ...kids); }
+function row(label, ctrl) { return h('div', { class: 'row' }, h('div', { class: 'lb' }, label), ctrl); }
+function playButton(S, label) {       // botón redondo de pausa sobre la escena
+  const b = h('button', { type: 'button', class: 'pp', onclick: () => { S.run = !S.run; b.sync(); } });
+  b.sync = () => { icon(b, S.run ? 'pause' : 'play'); b.setAttribute('aria-label', (S.run ? 'Pausar ' : 'Reanudar ') + label); };
+  b.sync();
+  return b;
+}
+
+/* ---- dibujo */
+function fitCanvas(cv) {
+  const w = cv.clientWidth, hh = cv.clientHeight;
+  if (!w || !hh) return null;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5), pw = Math.round(w * dpr), ph = Math.round(hh * dpr);
+  if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, W: w, H: hh };
+}
+function arrow(ctx, x0, y0, x1, y1, color, lw, dash, alpha) {
+  const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy);
+  if (L < 2.5) return;
+  const ux = dx / L, uy = dy / L, hl = Math.min(lw * 3.4 + 3, L * 0.62), hw = hl * 0.4;
+  ctx.save();
+  if (alpha != null) ctx.globalAlpha = alpha;
+  ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = lw; ctx.lineCap = 'butt';
+  if (dash) ctx.setLineDash(dash);
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1 - ux * hl * 0.8, y1 - uy * hl * 0.8); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - ux * hl - uy * hw, y1 - uy * hl + ux * hw); ctx.lineTo(x1 - ux * hl + uy * hw, y1 - uy * hl - ux * hw); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+/* símbolo matemático con subíndice, centrado en (x, y), con halo blanco para que se lea sobre las líneas */
+function sym(ctx, x, y, base, sub, color, px) {
+  ctx.save();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
+  const fb = 'italic ' + px + 'px ' + MATH, fsb = 'italic ' + (px * 0.7) + 'px ' + MATH;
+  ctx.font = fb; const wb = ctx.measureText(base).width;
+  let ws = 0; if (sub) { ctx.font = fsb; ws = ctx.measureText(sub).width; }
+  const x0 = x - (wb + ws) / 2, y0 = y + px * 0.3;
+  ctx.strokeStyle = 'rgba(255,255,255,.92)'; ctx.lineWidth = px * 0.26; ctx.fillStyle = color;
+  ctx.font = fb; ctx.strokeText(base, x0, y0); ctx.fillText(base, x0, y0);
+  if (sub) { ctx.font = fsb; ctx.strokeText(sub, x0 + wb + px * 0.03, y0 + px * 0.2); ctx.fillText(sub, x0 + wb + px * 0.03, y0 + px * 0.2); }
+  ctx.restore();
+}
+function label(ctx, t, x, y, o) {     // texto con fondo blanco opcional
+  o = o || {};
+  ctx.save();
+  ctx.font = (o.w || 500) + ' ' + (o.px || 12) + 'px ' + SANS; ctx.textAlign = o.al || 'center'; ctx.textBaseline = o.bl || 'middle';
+  if (o.bg) {
+    const w = ctx.measureText(t).width + 8, px = o.px || 12, bx = o.al === 'left' ? x - 4 : o.al === 'right' ? x - w + 4 : x - w / 2;
+    ctx.fillStyle = o.bg; ctx.fillRect(bx, y - px * 0.68, w, px * 1.36);
+  }
+  ctx.fillStyle = o.c || COL.mut; ctx.fillText(t, x, y);
+  ctx.restore();
+}
+function scaleBar(ctx, x, y, s, px) {  // regla de 500 km
+  const L = 5e5 * s;
+  ctx.save(); ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x, y); ctx.lineTo(x + L, y); ctx.lineTo(x + L, y - 5); ctx.stroke(); ctx.restore();
+  label(ctx, '500 km', x + L / 2, y - px * 0.8, { px, c: COL.ink, bg: 'rgba(255,255,255,.85)' });
+}
+/* carta de isobaras cada 4 hPa: rectas (presión baja arriba), borrasca o anticiclón.
+   o = {geom, dn (m), s (px/m), cx, cy, px, top (px reservados arriba)} */
+function drawChart(ctx, W, H, o) {
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.strokeStyle = COL.iso; ctx.lineWidth = 1.2;
+  const gap = o.dn * o.s, every = Math.max(1, Math.ceil(o.px * 1.9 / gap));
+  if (o.geom === 'recta') {
+    const n = Math.ceil(H / 2 / gap) + 1;
+    for (let i = -n; i <= n; i++) {
+      const y = o.cy - i * gap;
+      if (y < -1 || y > H + 1) continue;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      if (i % every === 0 && y > (o.top || 0) + o.px * 3.2 && y < H - o.px * 3.2) label(ctx, String(1012 - 4 * i), W * 0.11 + o.px, y, { px: o.px, bg: '#fff' });
+    }
+    label(ctx, 'presión baja', W * 0.5, (o.top || 0) + o.px * 1.5, { px: o.px * 1.08, c: COL.baja, w: 600, bg: 'rgba(255,255,255,.9)' });
+    label(ctx, 'presión alta', W * 0.5, H - o.px * 1.5, { px: o.px * 1.08, c: COL.alta, w: 600, bg: 'rgba(255,255,255,.9)' });
+  } else {
+    const low = o.geom === 'borrasca', rmax = Math.hypot(W, H) / o.s, an = -2.15;
+    for (let n = 1; n < 200; n++) {
+      const rr = Math.sqrt((n * o.dn + CORE) ** 2 - CORE * CORE);
+      if (rr > rmax) break;
+      ctx.beginPath(); ctx.arc(o.cx, o.cy, rr * o.s, 0, 2 * Math.PI); ctx.stroke();
+      const ly = o.cy + rr * o.s * Math.sin(an);
+      if (n % every === 0 && ly > (o.top || 0) + o.px * 1.4) label(ctx, String(low ? 992 + 4 * n : 1032 - 4 * n), o.cx + rr * o.s * Math.cos(an), ly, { px: o.px, bg: '#fff' });
+    }
+    ctx.font = '600 ' + (o.px * 2.3) + 'px ' + SANS; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = low ? COL.baja : COL.alta; ctx.fillText(low ? 'B' : 'A', o.cx, o.cy + o.px * 0.1);
+  }
+  ctx.restore();
+}
+/* arrastre con ratón o dedo sobre un lienzo */
+function dragOn(cv, onMove, onEnd) {
+  let id = null, lx = 0, ly = 0;
+  cv.addEventListener('pointerdown', e => { id = e.pointerId; lx = e.clientX; ly = e.clientY; cv.setPointerCapture(id); });
+  cv.addEventListener('pointermove', e => { if (e.pointerId !== id) return; onMove(e.clientX - lx, e.clientY - ly, e); lx = e.clientX; ly = e.clientY; });
+  const end = e => { if (e.pointerId === id) { id = null; if (onEnd) onEnd(e); } };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+}
+
+/* ---------------------------------------------------------------- Celdas de circulación en 3D
+   El aire de cada celda no da vueltas en un plano norte-sur: la rotación le añade viento este-oeste
+   y su camino es un muelle enrollado alrededor de la Tierra. Modelo esquemático. */
+const APP = (() => {
+  const D2R = Math.PI / 180;
+  const LREF = -90;                    // longitud del corte norte-sur
+  const NT = 72;                       // puntos por vuelta a la celda
+  const TURN = 9;                      // segundos que tarda una flecha en dar una vuelta a la celda
+  const PER = 3;                       // flechas por vuelta
+  const KMAX = 24;                     // vueltas dibujadas como mucho: con poca rotación el muelle no llega a rodear la Tierra
+  const SPIN = 4;                      // giro visible del globo (°/s) con la rotación real
+  const DC = 4.6, ZH = 1 / DC, LIMB = DC / Math.sqrt(DC * DC - 1);   // distancia de la cámara (radios terrestres), plano del horizonte y radio aparente del globo
+  const HOME = { lon0: LREF + 62, lat0: 18 };
+  const HT = lat => 0.2 - 0.07 * Math.sin(lat * D2R) ** 2;     // altura dibujada de la troposfera (radios terrestres), muy exagerada
+  const NB = 5, RGB_S = [46, 139, 61], RGB_A = [53, 88, 184];  // color según la altura: superficie → altura
+  const BCOL = Array.from({ length: NB }, (_, i) => { const t = i / (NB - 1); return 'rgb(' + RGB_S.map((v, k) => Math.round(v + (RGB_A[k] - v) * t)).join(',') + ')'; });
+  const LWB = Array.from({ length: NB }, (_, i) => 0.85 + 0.4 * i / (NB - 1));      // algo más gruesa cuanto más alta
+  const NAMES = ['norte', 'nor-nordeste', 'nordeste', 'este-nordeste', 'este', 'este-sudeste', 'sudeste', 'sur-sudeste', 'sur', 'sur-suroeste', 'suroeste', 'oeste-suroeste', 'oeste', 'oeste-noroeste', 'noroeste', 'nor-noroeste'];
+  /* a, b: latitudes; dir: −1 si en superficie el aire va hacia el ecuador; lo, up: grados de longitud que avanza
+     hacia el este en la rama de superficie y en la de altura durante una vuelta, con la rotación real */
+  const CELLS = [
+    { id: 'hadley', name: 'Hadley', full: 'celda de Hadley', a: 0, b: 30, dir: -1, lo: -28, up: 64, wind: 'alisios' },
+    { id: 'ferrel', name: 'Ferrel', full: 'celda de Ferrel', a: 30, b: 60, dir: 1, lo: 32, up: 40, wind: 'vientos del oeste' },
+    { id: 'polar', name: 'polar', full: 'celda polar', a: 60, b: 90, dir: -1, lo: -84, up: 156, wind: 'vientos polares del este' }];
+  const S = { rot: 1, cell: 'todas', lon0: HOME.lon0, lat0: HOME.lat0, k: 1, ox: 0, oy: 0, run: true, spin: true, t: 0 };
+  const E = {}, ctl = [];
+  let cv, cvP, V = null, tint = null, tintKey = null, curKey = null, tween = null, held = false;
+
+  /* ---------- forma de cada celda: circuito cerrado en el plano norte-sur y viento este-oeste a lo largo de él */
+  const spow = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p);
+  CELLS.forEach(c => {
+    c.s = []; c.z = [];
+    for (let i = 0; i < NT; i++) { const th = 2 * Math.PI * i / NT; c.s.push(0.5 + 0.42 * spow(Math.cos(th), 0.55)); c.z.push(0.5 + c.dir * 0.4 * spow(Math.sin(th), 0.55)); }
+    /* el viento este-oeste acompaña al avance norte-sur (ramas casi rectas vistas desde arriba), con un resto mientras el aire sube o baja */
+    const ds = c.s.map((v, i) => Math.abs(c.s[(i + 1) % NT] - v)), tot = ds.reduce((x, y) => x + y, 0);
+    const wl = [], wu = [];
+    let sl = 0, su = 0;
+    for (let i = 0; i < NT; i++) {
+      const zm = (c.z[i] + c.z[(i + 1) % NT]) / 2, sm = (c.s[i] + c.s[(i + 1) % NT]) / 2, zn = clamp((zm - 0.1) / 0.8, 0, 1), w = zn * zn * (3 - 2 * zn);
+      const base = 0.82 * ds[i] / tot + 0.18 / NT, fac = 1 / Math.max(Math.cos((c.a + sm * (c.b - c.a)) * D2R), 0.34);
+      wl.push((1 - w) * base * fac); wu.push(w * base * fac); sl += (1 - w) * base * fac; su += w * base * fac;
+    }
+    const d = wl.map((v, i) => c.lo * v / sl + c.up * wu[i] / su);          // avance hacia el este en cada paso (°)
+    c.net = c.lo + c.up;
+    let g = 0, gmin = 0, i0 = 0;
+    for (let i = 0; i < NT; i++) { g += d[i]; if (g < gmin - 1e-9) { gmin = g; i0 = i + 1; } }
+    c.i0 = i0 % NT;                    // la vuelta se empieza en su punto más al oeste: así nunca retrocede más allá del corte
+    c.G = [0];
+    for (let j = 0; j < NT; j++) c.G.push(c.G[j] + d[(c.i0 + j) % NT]);
+    c.gmax = Math.max(...c.G);
+    c.mid = (c.a + c.b) / 2;
+  });
+  const shown = c => S.cell === 'todas' || S.cell === c.id;
+  function at(c, jf) {                 // punto del circuito en la posición jf (en pasos desde el inicio de la vuelta)
+    const p = ((c.i0 + jf) % NT + NT) % NT, i = Math.floor(p), q = p - i, i2 = (i + 1) % NT;
+    return [c.s[i] + (c.s[i2] - c.s[i]) * q, c.z[i] + (c.z[i2] - c.z[i]) * q];
+  }
+  const earth = (lat, lon, r) => { const cp = Math.cos(lat * D2R) * r; return [cp * Math.sin(lon * D2R), Math.sin(lat * D2R) * r, cp * Math.cos(lon * D2R)]; };
+  const bin = z => clamp(Math.floor((z - 0.1) / 0.8 * NB), 0, NB - 1);
+
+  /* ---------- el muelle: camino de una masa de aire que sale del corte, hasta que vuelve a él tras rodear la Tierra */
+  function buildCurves() {
+    const key = String(S.rot);
+    if (key === curKey) return;
+    curKey = key;
+    CELLS.forEach(c => {
+      const delta = c.net * S.rot, cur = c.cur = { ok: false };
+      if (delta < 0.05) return;
+      const turns = Math.min(KMAX, 360 / delta + 1.2), n = Math.ceil(turns * NT), L = new Float64Array(n + 2);
+      let jEnd = 0;
+      for (let j = 0; j <= n + 1; j++) { const k = Math.floor(j / NT); L[j] = S.rot * (k * c.net + c.G[j - k * NT]); if (j <= n && L[j] <= 360 + 1e-9) jEnd = j; }
+      const open = jEnd === n;         // el muelle no llega a dar la vuelta: acaba en el aire y se desvanece
+      const fEnd = open ? n : jEnd + clamp((360 - L[jEnd]) / ((L[jEnd + 1] - L[jEnd]) || 1), 0, 1);
+      const P = [];                    // [x, y, z, lado este del corte, tramo de color, sigue el trazo, opacidad]
+      const put = (jf, Lw, pen) => {
+        const [s, z] = at(c, jf), lat = c.a + s * (c.b - c.a), e = earth(lat, LREF + Lw, 1 + HT(lat) * z);
+        P.push(e[0], e[1], e[2], Lw < 180 ? 1 : 0, bin(z), pen ? 1 : 0, open ? clamp((n - jf) / (0.8 * NT), 0, 1) : 1);
+      };
+      const wrap = v => v <= 360 + 1e-9 ? Math.min(v, 360) : v - 360;
+      for (let j = 0; j <= Math.floor(fEnd + 1e-9); j++) {
+        put(j, wrap(L[j]), j > 0);
+        if (j >= fEnd - 1e-9) break;
+        const inA = L[j] <= 360 + 1e-9, inB = L[j + 1] <= 360 + 1e-9;
+        if (inA !== inB) {             // cruza el corte: sigue por la otra cara
+          const f = clamp((360 - L[j]) / (L[j + 1] - L[j]), 0, 1);
+          if (j + f >= fEnd - 1e-6) { put(fEnd, 360, true); break; }
+          put(j + f, inA ? 360 : 0, true); put(j + f, inA ? 0 : 360, false);
+        }
+      }
+      cur.ok = true; cur.P = new Float32Array(P); cur.np = P.length / 7; cur.L = L; cur.n = n; cur.fEnd = fEnd; cur.open = open;
+      cur.sx = new Float32Array(cur.np); cur.sy = new Float32Array(cur.np); cur.zc = new Float32Array(cur.np);
+    });
+  }
+
+  /* ---------- vista */
+  const cam3 = (x, y, z) => { const xr = x * V.cl - z * V.sl, zr = z * V.cl + x * V.sl; return [xr, y * V.c0 - zr * V.s0, y * V.s0 + zr * V.c0]; };
+  const proj = q => { const f = V.R * DC / (DC - q[2]); return [V.cx + q[0] * f, V.cy - q[1] * f, q[2]]; };
+  const camOf = (x, y, z) => proj(cam3(x, y, z));
+  const pr = (lon, lat, r) => { const e = earth(lat, lon, r || 1); return camOf(e[0], e[1], e[2]); };
+  function head(ctx, x, y, ux, uy, L, col, al) {      // punta de flecha en el sentido del movimiento
+    const n = Math.hypot(ux, uy);
+    ctx.globalAlpha = al; ctx.fillStyle = col; ctx.beginPath();
+    if (n < L * 0.12) ctx.arc(x, y, L * 0.3, 0, 7);     // viene de frente: un punto
+    else {
+      ux /= n; uy /= n; const w = L * 0.4;
+      ctx.moveTo(x + ux * L * 0.58, y + uy * L * 0.58); ctx.lineTo(x - ux * L * 0.42 - uy * w, y - uy * L * 0.42 + ux * w); ctx.lineTo(x - ux * L * 0.42 + uy * w, y - uy * L * 0.42 - ux * w); ctx.closePath();
+    }
+    ctx.fill();
+  }
+  /* recorta un polígono (puntos en el espacio de la cámara) por delante (sgn = 1) o por detrás (sgn = −1) del horizonte del globo */
+  function clipZ(poly, sgn) {
+    const out = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length], ia = (a[2] - ZH) * sgn >= 0, ib = (b[2] - ZH) * sgn >= 0;
+      if (ia) out.push(a);
+      if (ia !== ib) { const t = (a[2] - ZH) / (a[2] - b[2]); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, ZH]); }
+    }
+    return out.map(proj);
+  }
+
+  function draw() {
+    const cc = fitCanvas(cv);
+    if (!cc) return;
+    const { ctx, W, H } = cc, rem = REM(), px = clamp(Math.min(W, H) * 0.027, rem * 0.72, rem * 0.98);
+    const Rb = Math.min(W - px * 1.5, H - rem * 1.1) / 2 / 1.25, R = Rb * S.k;
+    V = { W, H, Rb, R, cx: W / 2 + S.ox, cy: H / 2 + rem * 0.25 + S.oy, c0: Math.cos(S.lat0 * D2R), s0: Math.sin(S.lat0 * D2R), sl: Math.sin(S.lon0 * D2R), cl: Math.cos(S.lon0 * D2R) };
+    const { cx, cy } = V;
+    const camEast = Math.sin((S.lon0 - LREF) * D2R) > 0, facing = Math.abs(V.c0 * Math.sin((S.lon0 - LREF) * D2R));
+    const lw0 = clamp(px * 0.135, 1.5, 2.6) * Math.sqrt(Math.min(S.k, 2.2)), lw = lw0 * clamp(0.5 + S.rot * 1.25, 0.5, 1), hl = clamp(px * 0.82, 8, 15) * Math.sqrt(Math.min(S.k, 2.2));
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    buildCurves();
+
+    /* --- reparto en capas. Muelles: 0 detrás de la Tierra y del corte, 1 detrás de la Tierra, 2 delante y tras el corte, 3 delante de todo */
+    const BK = Array.from({ length: 4 }, () => Array.from({ length: NB * 4 }, () => []));
+    const HD = [[], [], [], []], PB = [[], []], PH = [[], []];
+    const jfrac = S.t / TURN * PER % 1, step = NT / PER;
+    for (const c of CELLS) {
+      if (!shown(c)) continue;
+      const cur = c.cur;
+      for (const sg of [1, -1]) {
+        /* circuito dibujado sobre el corte: lo que se ve de perfil */
+        let prev = null;
+        for (let i = 0; i <= NT; i++) {
+          const s = c.s[i % NT], z = c.z[i % NT], lat = sg * (c.a + s * (c.b - c.a)), q = pr(LREF, lat, 1 + HT(lat) * z);
+          if (prev) PB[(prev[2] + q[2]) / 2 > ZH ? 1 : 0].push(prev[0], prev[1], q[0], q[1], bin((z + prev[3]) / 2));
+          prev = [q[0], q[1], q[2], z];
+        }
+        for (let m = 0; m < PER; m++) {
+          const jf = (m + jfrac) * step - c.i0, [s, z] = at(c, jf), [s2, z2] = at(c, jf + 0.7);
+          const la = sg * (c.a + s * (c.b - c.a)), la2 = sg * (c.a + s2 * (c.b - c.a)), q = pr(LREF, la, 1 + HT(la) * z), q2 = pr(LREF, la2, 1 + HT(la2) * z2);
+          PH[q[2] > ZH ? 1 : 0].push(q[0], q[1], q2[0] - q[0], q2[1] - q[1], bin(z), 1);
+        }
+        if (!cur.ok) continue;
+        /* muelle */
+        const P = cur.P, np = cur.np, sx = cur.sx, sy = cur.sy, zc = cur.zc;
+        for (let i = 0, o = 0; i < np; i++, o += 7) { const q = camOf(P[o], sg * P[o + 1], P[o + 2]); sx[i] = q[0]; sy[i] = q[1]; zc[i] = q[2]; }
+        for (let i = 1, o = 7; i < np; i++, o += 7) {
+          if (!P[o + 5]) continue;
+          const layer = (zc[i] + zc[i - 1] > 2 * ZH ? 2 : 0) + ((P[o - 4] === 1) === camEast ? 1 : 0), al = Math.min(3, Math.floor((P[o + 6] + P[o - 1]) / 2 * 4));
+          if ((P[o + 6] + P[o - 1]) <= 0.02) continue;
+          BK[layer][P[o + 4] * 4 + al].push(sx[i - 1], sy[i - 1], sx[i], sy[i]);
+        }
+        /* flechas que recorren el muelle */
+        for (let m = 0; (m + jfrac) * step < cur.fEnd; m++) {
+          const jf = (m + jfrac) * step, j = Math.floor(jf), q = jf - j, Lv = cur.L[j] + (cur.L[j + 1] - cur.L[j]) * q, j2 = Math.min(jf + 0.7, cur.n + 1), jj = Math.floor(j2), Lv2 = cur.L[jj] + (cur.L[Math.min(jj + 1, cur.n + 1)] - cur.L[jj]) * (j2 - jj);
+          const [s, z] = at(c, jf), [s2, z2] = at(c, j2), la = sg * (c.a + s * (c.b - c.a)), la2 = sg * (c.a + s2 * (c.b - c.a));
+          const a = pr(LREF + Lv, la, 1 + HT(la) * z), b = pr(LREF + Lv2, la2, 1 + HT(la2) * z2);
+          let al = clamp(jf / (0.1 * NT), 0, 1) * clamp((cur.fEnd - jf) / ((cur.open ? 0.8 : 0.1) * NT), 0, 1);
+          if (al <= 0.02) continue;
+          const east = ((Lv % 360) + 360) % 360 < 180;
+          HD[(a[2] > ZH ? 2 : 0) + (east === camEast ? 1 : 0)].push(a[0], a[1], b[0] - a[0], b[1] - a[1], bin(z), al);
+        }
+      }
+    }
+    const strokeLayer = k => {
+      const back = k < 2 ? 0.4 : 1;
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      BK[k].forEach((a, i) => {
+        if (!a.length) return;
+        ctx.globalAlpha = back * ((i % 4) + 1) / 4; ctx.strokeStyle = BCOL[Math.floor(i / 4)]; ctx.lineWidth = lw * LWB[Math.floor(i / 4)]; ctx.beginPath();
+        for (let o = 0; o < a.length; o += 4) { if (!o || a[o] !== a[o - 2] || a[o + 1] !== a[o - 1]) ctx.moveTo(a[o], a[o + 1]); ctx.lineTo(a[o + 2], a[o + 3]); }
+        ctx.stroke();
+      });
+      const h = HD[k];
+      for (let o = 0; o < h.length; o += 6) head(ctx, h[o], h[o + 1], h[o + 2], h[o + 3], hl, BCOL[h[o + 4]], back * h[o + 5]);
+      ctx.globalAlpha = 1;
+    };
+    /* corte norte-sur: lámina blanca con las celdas de perfil */
+    const plate = [];
+    const p3 = (la, r) => { const e = earth(la, LREF, r); return cam3(e[0], e[1], e[2]); };
+    for (let la = -90; la <= 90; la += 3) plate.push(p3(la, 1 + HT(la)));
+    for (let la = 90; la >= -90; la -= 3) plate.push(p3(la, 1));
+    const path3 = (fn, n, front) => { let pen = false; for (let i = 0; i <= n; i++) { const q = fn(i / n); if ((q[2] > ZH) === front) { if (pen) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); pen = true; } else pen = false; } };
+    const drawPlate = front => {
+      const poly = clipZ(plate, front ? 1 : -1), k = front ? 1 : 0;
+      if (poly.length > 2) { ctx.beginPath(); poly.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); ctx.fillStyle = 'rgba(238,242,246,.9)'; ctx.fill(); }
+      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(27,36,48,.55)';
+      ctx.beginPath(); path3(t => pr(LREF, -90 + 180 * t, 1 + HT(-90 + 180 * t)), 60, front); ctx.stroke();
+      ctx.strokeStyle = 'rgba(27,36,48,.3)'; ctx.beginPath();
+      for (const la of [-60, -30, 0, 30, 60]) path3(t => pr(LREF, la, 1 + HT(la) * t), 2, front);
+      ctx.stroke();
+      ctx.lineCap = 'round';
+      for (let b = 0; b < NB; b++) {
+        ctx.strokeStyle = BCOL[b]; ctx.lineWidth = lw0 * LWB[b]; ctx.beginPath();
+        const a = PB[k];
+        for (let o = 0; o < a.length; o += 5) if (a[o + 4] === b) { ctx.moveTo(a[o], a[o + 1]); ctx.lineTo(a[o + 2], a[o + 3]); }
+        ctx.stroke();
+      }
+      const h = PH[k];
+      for (let o = 0; o < h.length; o += 6) head(ctx, h[o], h[o + 1], h[o + 2], h[o + 3], hl, BCOL[h[o + 4]], 1);
+      ctx.globalAlpha = 1;
+    };
+
+    strokeLayer(0); drawPlate(false); strokeLayer(1);
+    drawGlobe(ctx, px);
+    strokeLayer(2); drawPlate(true); strokeLayer(3);
+
+    /* nombres de las celdas sobre el corte, cuando se ve de cara */
+    const fa = clamp((facing - 0.32) / 0.2, 0, 1);
+    if (fa > 0) {
+      ctx.save(); ctx.globalAlpha = fa;
+      for (const c of CELLS) for (const sg of [1, -1]) {
+        if (!shown(c)) continue;
+        const la = sg * c.mid, q = pr(LREF, la, 1 + HT(la) * 0.5), w = R * HT(la) * facing;
+        if ((q[2] > ZH || Math.hypot(q[0] - cx, q[1] - cy) > R * LIMB) && w > px * 2.1) label(ctx, c.name, q[0], q[1], { px: clamp(w * 0.3, px * 0.72, px * 1.05), c: COL.ink, w: 500 });
+      }
+      ctx.restore();
+    }
+    /* latitudes en el borde derecho, fuera de la atmósfera */
+    for (const la of [60, 30, 0, -30, -60]) {
+      const cl = (ZH - Math.sin(la * D2R) * V.s0) / ((Math.cos(la * D2R) * V.c0) || 1e-9);
+      if (Math.abs(cl) > 1) continue;
+      const q = pr(S.lon0 + Math.acos(cl) / D2R, la, 1 + HT(la) + 0.035);
+      const t = la === 0 ? 'ecuador' : Math.abs(la) + '° ' + (la > 0 ? 'N' : 'S');
+      ctx.font = '500 ' + (px * 0.88) + 'px ' + SANS;
+      if (q[0] + 9 + ctx.measureText(t).width < W) label(ctx, t, q[0] + 5, q[1], { px: px * 0.88, al: 'left', bg: 'rgba(255,255,255,.75)' });
+    }
+    for (const [la, t] of [[90, 'polo norte'], [-90, 'polo sur']]) {
+      const q = pr(0, la, 1);
+      if (q[2] > ZH + 0.03) { ctx.beginPath(); ctx.arc(q[0], q[1], 2.6, 0, 7); ctx.fillStyle = COL.ink; ctx.fill(); label(ctx, t, q[0], q[1] - px * 0.95, { px: px * 0.85, c: COL.ink, bg: 'rgba(255,255,255,.75)' }); }
+    }
+    /* leyenda: color de las líneas según la altura */
+    const lx = px * 1.1, ly = H - px * 1.1, lwd = px * 10.5, g = ctx.createLinearGradient(lx, 0, lx + lwd, 0);
+    g.addColorStop(0, BCOL[0]); g.addColorStop(1, BCOL[NB - 1]);
+    ctx.fillStyle = g; ctx.fillRect(lx, ly - 2, lwd, 4);
+    label(ctx, 'en superficie', lx, ly - px * 0.95, { px: px * 0.85, al: 'left', c: BCOL[0], w: 600 });
+    label(ctx, 'en altura', lx + lwd, ly - px * 0.95, { px: px * 0.85, al: 'right', c: BCOL[NB - 1], w: 600 });
+  }
+
+  /* ---------- globo: temperatura, continentes y paralelos que separan las celdas */
+  const tintRGB = lat => { const t = Math.pow(Math.cos(lat * D2R), 1.5); return [214 + 39 * t, 228 + 4 * t, 242 - 37 * t]; };
+  function drawGlobe(ctx, px) {
+    const { cx, cy, c0, s0 } = V, R = V.R * LIMB;                 // radio aparente del disco
+    const tk = Math.round(S.lat0 * 2);
+    if (tintKey !== tk) {
+      tintKey = tk; tint = tint || document.createElement('canvas'); tint.width = tint.height = 96;
+      const tc = tint.getContext('2d'), im = tc.createImageData(96, 96);
+      for (let j = 0; j < 96; j++) for (let i = 0; i < 96; i++) {
+        const xn = (i + 0.5) / 48 - 1, yn = 1 - (j + 0.5) / 48, rr = Math.min(Math.hypot(xn, yn), 1) * LIMB, r2 = rr * rr, qa = r2 / (DC * DC) + 1;
+        const zz = (r2 / DC + Math.sqrt(Math.max(r2 * r2 / (DC * DC) - qa * (r2 - 1), 0))) / qa, yr = yn / (Math.hypot(xn, yn) || 1) * Math.sqrt(Math.max(1 - zz * zz, 0)) * (yn === 0 ? 0 : 1);
+        const col = tintRGB(Math.asin(clamp(yr * c0 + zz * s0, -1, 1)) / D2R), o = (j * 96 + i) * 4;
+        im.data[o] = col[0]; im.data[o + 1] = col[1]; im.data[o + 2] = col[2]; im.data[o + 3] = 255;
+      }
+      tc.putImageData(im, 0, 0);
+    }
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI); ctx.clip();
+    ctx.imageSmoothingEnabled = true; ctx.drawImage(tint, cx - R, cy - R, 2 * R, 2 * R);
+    /* continentes: la parte oculta de cada costa se lleva al borde del disco */
+    const aLon = (((S.lon0 + 180) % 360) + 540) % 360 - 180, aLat = -S.lat0;
+    const holds = ring => {
+      let inn = false;
+      for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+        const xi = ring[i] / 5, yi = ring[i + 1] / 5, xj = ring[j] / 5, yj = ring[j + 1] / 5;
+        if ((yi > aLat) !== (yj > aLat) && aLon < (xj - xi) * (aLat - yi) / (yj - yi) + xi) inn = !inn;
+      }
+      return inn;
+    };
+    const trace = ring => {
+      const P = [];
+      let seen = false;
+      for (let i = 0; i < ring.length; i += 2) { const q = pr(ring[i] / 5, ring[i + 1] / 5); P.push(q); if (q[2] >= ZH) seen = true; }
+      if (!seen) return false;
+      let pa = null;
+      P.forEach((q, i) => {
+        if (q[2] >= ZH) { if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); pa = null; return; }
+        const an = Math.atan2(q[1] - cy, q[0] - cx);
+        if (pa === null) { const x = cx + R * Math.cos(an), y = cy + R * Math.sin(an); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+        else { let d = an - pa; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; ctx.arc(cx, cy, R, pa, pa + d, d < 0); }
+        pa = an;
+      });
+      ctx.closePath();
+      return true;
+    };
+    ctx.fillStyle = 'rgba(92,108,88,.26)'; ctx.strokeStyle = 'rgba(70,84,68,.36)'; ctx.lineWidth = 0.8;
+    let far = null;
+    ctx.beginPath();
+    for (const ring of LAND) { if (holds(ring)) far = ring; else trace(ring); }
+    ctx.fill(); ctx.stroke();
+    if (far) { ctx.beginPath(); if (trace(far)) { ctx.stroke(); ctx.moveTo(cx + R, cy); ctx.arc(cx, cy, R, 0, 2 * Math.PI); ctx.fill('evenodd'); } }
+    const path = (fn, n) => { let pen = false; for (let i = 0; i <= n; i++) { const q = fn(i / n); if (q[2] > ZH) { if (pen) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); pen = true; } else pen = false; } };
+    ctx.beginPath();
+    for (let lo = 0; lo < 360; lo += 30) path(t => pr(lo, -90 + 180 * t), 36);
+    ctx.strokeStyle = 'rgba(40,55,70,.13)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.beginPath();
+    for (const la of [-60, -30, 30, 60]) path(t => pr(360 * t, la), 90);
+    ctx.setLineDash([6, 5]); ctx.strokeStyle = 'rgba(40,55,70,.5)'; ctx.lineWidth = 1.1; ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); path(t => pr(360 * t, 0), 90); ctx.strokeStyle = 'rgba(40,55,70,.55)'; ctx.lineWidth = 1.3; ctx.stroke();
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI); ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.2; ctx.stroke();
+  }
+
+  /* ---------- una vuelta a la celda vista desde arriba (norte arriba, este a la derecha) */
+  const planCell = () => CELLS.find(c => c.id === S.cell) || CELLS[0];
+  function drawPlan() {
+    const cc = fitCanvas(cvP);
+    if (!cc) return;
+    const { ctx, W, H } = cc, px = clamp(H * 0.085, REM() * 0.7, REM() * 0.95), c = planCell();
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    const ml = px * 4.6, mr = px * 1.2, mt = px * 1.5, mb = px * 3.1;
+    const X = L => ml + (L + 0.1 * c.gmax) / (1.2 * c.gmax) * (W - ml - mr), Y = s => H - mb - s * (H - mt - mb);
+    const latName = la => la === 0 ? 'ecuador' : la === 90 ? 'polo norte' : la + '° N';
+    ctx.strokeStyle = COL.soft; ctx.lineWidth = 1; ctx.setLineDash([6, 5]); ctx.beginPath();
+    ctx.moveTo(ml - px * 0.3, Y(0)); ctx.lineTo(W - mr * 0.4, Y(0)); ctx.moveTo(ml - px * 0.3, Y(1)); ctx.lineTo(W - mr * 0.4, Y(1)); ctx.stroke(); ctx.setLineDash([]);
+    label(ctx, latName(c.b), ml - px * 0.6, Y(1), { px: px * 0.85, al: 'right' }); label(ctx, latName(c.a), ml - px * 0.6, Y(0), { px: px * 0.85, al: 'right' });
+    const pt = j => [X(S.rot * c.G[j]), Y(c.s[(c.i0 + j) % NT]), c.z[(c.i0 + j) % NT]];
+    ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+    for (let b = 0; b < NB; b++) {
+      ctx.strokeStyle = BCOL[b]; ctx.beginPath();
+      for (let j = 0; j < NT; j++) { const p = pt(j), q = pt(j + 1); if (bin((p[2] + q[2]) / 2) === b) { ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); } }
+      ctx.stroke();
+    }
+    /* flecha y rótulo en cada rama (a distinta latitud, para que no se tapen cuando las ramas coinciden) */
+    let jl = 0, ju = 0, dl = 9, du = 9;
+    for (let j = 0; j < NT; j++) {
+      const sv = c.s[(c.i0 + j) % NT], z = c.z[(c.i0 + j) % NT];
+      if (z < 0.5 && Math.abs(sv - 0.36) < dl) { dl = Math.abs(sv - 0.36); jl = j; }
+      if (z > 0.5 && Math.abs(sv - 0.64) < du) { du = Math.abs(sv - 0.64); ju = j; }
+    }
+    const xOther = (j, low) => {       // dónde queda la otra rama a la misma latitud
+      const sv = c.s[(c.i0 + j) % NT];
+      let best = 9, x = 0;
+      for (let i = 0; i < NT; i++) { const z = c.z[(c.i0 + i) % NT], d = Math.abs(c.s[(c.i0 + i) % NT] - sv); if ((z < 0.5) !== low && d < best) { best = d; x = pt(i)[0]; } }
+      return x;
+    };
+    ctx.font = '600 ' + (px * 0.9) + 'px ' + SANS;
+    [[jl, 'en superficie', BCOL[0], true], [ju, 'en altura', BCOL[NB - 1], false]].forEach(([j, t, col, low]) => {
+      const p = pt(j), q = pt(j + 1), xo = xOther(j, low), left = Math.abs(p[0] - xo) < 2 ? !low : p[0] < xo, tw = ctx.measureText(t).width;
+      head(ctx, p[0], p[1], q[0] - p[0], q[1] - p[1], px * 1.1, col, 1); ctx.globalAlpha = 1;
+      if (left) label(ctx, t, Math.max(p[0] - px * 0.9, tw + 6), p[1], { px: px * 0.9, al: 'right', c: col, w: 600, bg: 'rgba(255,255,255,.8)' });
+      else label(ctx, t, Math.min(p[0] + px * 0.9, W - 6 - tw), p[1], { px: px * 0.9, al: 'left', c: col, w: 600, bg: 'rgba(255,255,255,.8)' });
+    });
+    /* salida, llegada una vuelta después y avance hacia el este */
+    const a = pt(0), b = pt(NT), yb = H - mb + px * 0.95;
+    for (const q of [a, b]) { ctx.beginPath(); ctx.arc(q[0], q[1], 3.4, 0, 7); ctx.fillStyle = COL.ink; ctx.fill(); }
+    ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.3;
+    ctx.font = '500 ' + (px * 0.9) + 'px ' + SANS;
+    const txt = b[0] - a[0] > 3 ? nf(S.rot * c.net, 0) + '° hacia el este' : 'vuelve al mismo sitio', tw = ctx.measureText(txt).width;
+    if (b[0] - a[0] > 3) { ctx.beginPath(); ctx.moveTo(a[0], yb - 4); ctx.lineTo(a[0], yb + 4); ctx.moveTo(b[0], yb - 4); ctx.lineTo(b[0], yb + 4); ctx.moveTo(a[0], yb); ctx.lineTo(b[0], yb); ctx.stroke(); }
+    label(ctx, txt, clamp((a[0] + b[0]) / 2, px * 4 + tw / 2, W - px * 3.4 - tw / 2), yb + px * 1.15, { px: px * 0.9, c: COL.ink, w: 500 });
+    label(ctx, 'oeste', px * 0.5, H - px * 0.75, { px: px * 0.8, al: 'left' }); label(ctx, 'este', W - px * 0.5, H - px * 0.75, { px: px * 0.8, al: 'right' });
+  }
+
+  /* ---------- lecturas y textos */
+  const rotStr = v => { if (v === 0) return 'sin rotación'; const hh = 24 / v; return 'un giro cada ' + (hh >= 48 ? nf(hh / 24, 0) + ' días' : nf(hh, 0) + ' h'); };
+  const fromName = (dn, de) => 'del ' + NAMES[Math.round(((Math.atan2(-de, -dn) / D2R + 360) % 360) / 22.5) % 16];
+  function readouts() {
+    const c = planCell(), cm = Math.cos(c.mid * D2R), dn = c.dir * (c.b - c.a);          // hemisferio norte
+    E.plan.textContent = c.full[0].toUpperCase() + c.full.slice(1) + ': una vuelta vista desde arriba';
+    E.low.textContent = fromName(dn, S.rot * c.lo * cm); E.wind.textContent = S.rot >= 0.5 ? c.wind : '\u00a0';
+    E.upp.textContent = fromName(-dn, S.rot * c.up * cm);
+    E.adv.textContent = S.rot === 0 ? 'ninguno' : nf(S.rot * c.net, 0) + '° hacia el este';
+  }
+  const CAP = {
+    hadley: 'Celda de Hadley. En superficie el aire va hacia el ecuador y la fuerza de Coriolis lo desvía hacia el oeste: son los alisios. En altura va hacia el polo y se desvía hacia el este, cada vez más rápido, hasta la corriente en chorro subtropical. Como en altura corre más, cada vuelta termina más al este que la anterior.',
+    ferrel: 'Celda de Ferrel. En superficie el aire va hacia el polo y se desvía hacia el este: son los vientos del oeste. En altura vuelve hacia el ecuador, pero allí también sopla del oeste, y más fuerte. Por eso su muelle avanza siempre hacia el este.',
+    polar: 'Celda polar. En superficie el aire frío sale del polo y se desvía hacia el oeste: son los vientos polares del este. En altura vuelve hacia el polo desviándose hacia el este. Cerca del polo los paralelos son cortos y el aire los recorre enseguida.'
+  };
+  function caption() {
+    let t, x;
+    if (S.rot === 0) { t = 'Sin rotación: círculos cerrados'; x = 'Sin rotación no hay fuerza de Coriolis. El aire de cada celda sube, viaja en altura, baja y vuelve por la superficie sin salir del plano norte-sur: es lo que se dibuja en el corte de las figuras. Aumenta la rotación y mira qué le pasa a ese círculo. (Una Tierra parada tendría en realidad una sola celda por hemisferio.)'; }
+    else if (S.cell !== 'todas') { t = 'El aire avanza en muelle'; x = CAP[S.cell]; }
+    else if (S.rot < 1) { t = 'La rotación abre los círculos'; x = 'La fuerza de Coriolis empuja el aire hacia el este o hacia el oeste mientras recorre la celda. La vuelta ya no se cierra: termina un poco más al este de donde empezó. El camino es un muelle que sale del corte y se estira alrededor de la Tierra al aumentar la rotación.'; }
+    else { t = 'Tierra real: el aire avanza en muelle'; x = 'De perfil, sobre el corte, cada celda parece un círculo cerrado. De frente se ve que no lo es: en superficie el aire se desvía hacia un lado y en altura hacia el otro, y cada vuelta termina más al este. El camino completo es un muelle enrollado alrededor de la Tierra.'; }
+    E.capT.textContent = t; E.capP.textContent = x;
+  }
+  function sync() { ctl.forEach(c => c.sync()); E.pp.sync(); caption(); readouts(); }
+  const set = k => v => { S[k] = v; sync(); };
+
+  /* ---------- cambios de vista */
+  function goTo(lon, lat) {
+    let d = ((lon - S.lon0) % 360 + 540) % 360 - 180;
+    const from = view(), to = { lon0: S.lon0 + d, lat0: lat, k: 1, ox: 0, oy: 0 };
+    S.spin = false;
+    if (REDUCED) { Object.assign(S, to); tween = null; } else tween = { from, to, t: 0 };
+    sync();
+  }
+  const view = () => ({ lon0: S.lon0, lat0: S.lat0, k: S.k, ox: S.ox, oy: S.oy });
+  function zoomed(x, y, f) {           // acercar o alejar dejando quieto el punto (x, y); a tamaño normal el globo vuelve al centro
+    const k2 = clamp(S.k * f, 1, 6), g = k2 / S.k, bx = V.cx - S.ox, by = V.cy - S.oy, M = V.Rb * (k2 - 1) * 1.15;
+    return { k: k2, ox: clamp(x - (x - V.cx) * g - bx, -M, M), oy: clamp(y - (y - V.cy) * g - by, -M, M) };
+  }
+  function zoomAt(x, y, f) {
+    if (!V) return;
+    const bx = V.cx - S.ox, by = V.cy - S.oy;
+    Object.assign(S, zoomed(x, y, f)); V.cx = bx + S.ox; V.cy = by + S.oy; V.R = V.Rb * S.k;
+  }
+  function pointers() {
+    const pts = new Map();
+    let tap = null, lastTap = 0, lastX = 0, lastY = 0, back = null;
+    const local = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const dbl = (x, y) => {            // doble clic o doble toque: acerca ese punto; otra vez, vuelve a la vista anterior
+      const from = view();
+      if (back) { tween = { from, to: Object.assign({}, from, back), t: 0 }; back = null; return; }
+      back = { k: S.k, ox: S.ox, oy: S.oy };
+      tween = { from, to: Object.assign({}, from, zoomed(x, y, 2.4)), t: 0 };
+    };
+    cv.addEventListener('pointerdown', e => {
+      cv.setPointerCapture(e.pointerId); const [x, y] = local(e); pts.set(e.pointerId, [x, y]); held = true;
+      if (tween && tween.to.lon0 !== tween.from.lon0) tween = null;
+      tap = pts.size === 1 ? { x, y, t: performance.now(), moved: 0 } : null;
+    });
+    cv.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId) || !V) return;
+      const [x, y] = local(e), p = pts.get(e.pointerId);
+      if (pts.size === 1) {
+        const dx = x - p[0], dy = y - p[1];
+        if (tap) tap.moved += Math.abs(dx) + Math.abs(dy);
+        if (!tap || tap.moved > 3) { S.lon0 -= dx / V.R / D2R; S.lat0 = clamp(S.lat0 + dy / V.R / D2R, -90, 90); back = null; tween = null; }
+      } else if (pts.size === 2) {
+        const o = [...pts.entries()].find(q => q[0] !== e.pointerId)[1];
+        const d0 = Math.hypot(p[0] - o[0], p[1] - o[1]) || 1, d1 = Math.hypot(x - o[0], y - o[1]) || 1;
+        const m0 = [(p[0] + o[0]) / 2, (p[1] + o[1]) / 2], m1 = [(x + o[0]) / 2, (y + o[1]) / 2];
+        S.ox += m1[0] - m0[0]; S.oy += m1[1] - m0[1]; V.cx += m1[0] - m0[0]; V.cy += m1[1] - m0[1];
+        zoomAt(m1[0], m1[1], d1 / d0); back = null; tween = null;
+      }
+      pts.set(e.pointerId, [x, y]);
+    });
+    const end = e => {
+      if (!pts.has(e.pointerId)) return;
+      pts.delete(e.pointerId); held = pts.size > 0;
+      if (tap && e.type === 'pointerup' && tap.moved < 8 && performance.now() - tap.t < 350) {
+        const now = performance.now();
+        if (now - lastTap < 380 && Math.hypot(tap.x - lastX, tap.y - lastY) < 30) { dbl(tap.x, tap.y); lastTap = 0; }
+        else { lastTap = now; lastX = tap.x; lastY = tap.y; }
+      }
+      tap = null;
+    };
+    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+    cv.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = local(e); tween = null; back = null; zoomAt(x, y, Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016))); }, { passive: false });
+    cv.addEventListener('keydown', e => {
+      const d = { ArrowLeft: [8, 0], ArrowRight: [-8, 0], ArrowUp: [0, 6], ArrowDown: [0, -6] }[e.key];
+      if (d) { e.preventDefault(); S.lon0 += d[0]; S.lat0 = clamp(S.lat0 + d[1], -90, 90); }
+      else if (e.key === '+' || e.key === '=') zoomAt(V.cx, V.cy, 1.25); else if (e.key === '-') zoomAt(V.cx, V.cy, 0.8);
+    });
+  }
+
+  function build(root) {
+    cv = h('canvas', { class: 'grab', tabindex: 0, role: 'img', 'aria-label': 'Globo terrestre con las celdas de circulación y el camino del aire en cada una. Se gira arrastrando.' });
+    cvP = h('canvas', { role: 'img', 'aria-label': 'Una vuelta a la celda vista desde arriba' });
+    E.pp = playButton(S, 'el movimiento del aire');
+    const scene = h('div', { class: 'scene' }, cv,
+      h('div', { class: 'pane-t' }, 'El camino del aire en cada celda', h('small', null, 'Arrastra para girar el globo. Rueda o dos dedos: acercar.')), E.pp);
+    E.capT = h('h2'); E.capP = h('p');
+    const leg = h('div', { class: 'cap-f leg' },
+      h('div', null, h('i', { class: 's' }), 'Verde: aire cerca de la superficie.'),
+      h('div', null, h('i', { class: 'a' }), 'Azul: aire en altura.'),
+      h('div', null, h('i', { class: 'c' }), 'Lámina gris claro: corte norte-sur, las celdas de perfil.'),
+      h('div', null, 'La altura de la atmósfera está exagerada unas 80 veces.'));
+    const cap = h('div', { class: 'cap' }, h('div', null, E.capT, E.capP), leg);
+    const slR = slider({ id: 'c-rot', label: 'Rotación de la Tierra', min: 0, max: 1, step: 0.05, get: () => S.rot, set: set('rot'), show: rotStr, marks: [[0, 'parada'], [0.5, 'la mitad'], [1, 'Tierra']] });
+    const sCell = seg('c-cel', 'Celdas', [['todas', 'Todas'], ['hadley', 'Hadley'], ['ferrel', 'Ferrel'], ['polar', 'Polar']], () => S.cell, set('cell'));
+    const tSpin = toggle('c-giro', 'Globo girando', () => S.spin, v => { S.spin = v; tween = null; });
+    ctl.push(slR, sCell, tSpin);
+    const views = h('div', { class: 'chips chips3', role: 'group', 'aria-label': 'Vistas' },
+      h('button', { type: 'button', id: 'v-frente', onclick: () => goTo(HOME.lon0, HOME.lat0) }, 'De frente'),
+      h('button', { type: 'button', id: 'v-perfil', onclick: () => goTo(LREF - 90, 0) }, 'De perfil'),
+      h('button', { type: 'button', id: 'v-polo', onclick: () => goTo(HOME.lon0, 76) }, 'Desde el polo'));
+    for (const k of ['low', 'upp', 'adv']) E[k] = h('span', { class: 'val' });
+    E.plan = h('div', { class: 'lb' }); E.wind = h('small');
+    const gP = h('div', { class: 'g grow' }, E.plan, h('div', { class: 'mini plan' }, cvP), h('div', { class: 'read' },
+      h('span', { class: 'k' }, 'Viento en superficie', E.wind), E.low,
+      h('span', { class: 'k' }, 'Viento en altura'), E.upp,
+      h('span', { class: 'k' }, 'Avance en cada vuelta'), E.adv));
+    const panel = h('aside', { class: 'panel', 'aria-label': 'Mandos' },
+      h('div', { class: 'g sliders' }, slR),
+      h('div', { class: 'g' }, row('Celdas', sCell)),
+      h('div', { class: 'g' }, row('Vista', views), h('div', { class: 'row tgl' }, h('label', { class: 'lb', for: 'c-giro' }, 'Globo girando'), tSpin)),
+      gP,
+      h('p', { class: 'note' }, 'Esquema: el Sol sobre el ecuador y lo mismo en todas las longitudes. En la atmósfera real el viento este-oeste es bastante mayor que el norte-sur y el muelle está aún más estirado. Los continentes solo sirven de referencia.'));
+    root.append(scene, cap, panel);
+    pointers();
+    sync();
+  }
+  function frame(dt) {
+    if (tween) {
+      tween.t = Math.min(1, tween.t + dt / 0.6);
+      const e = tween.t * tween.t * (3 - 2 * tween.t);
+      for (const k in tween.to) S[k] = tween.from[k] + (tween.to[k] - tween.from[k]) * e;
+      if (tween.t >= 1) tween = null;
+    }
+    if (S.run) { S.t += dt; if (S.spin && !held && !tween) S.lon0 -= S.rot * SPIN * dt; }
+    S.lon0 = ((S.lon0 + 180) % 360 + 360) % 360 - 180;
+    draw(); drawPlan();
+  }
+  return { build, frame, S, CELLS, sync };
+})();
+
+(function () {
+  const main = document.querySelector('main'), sec = h('section', { class: 'tab' });
+  main.append(sec); APP.build(sec);
+  if (document.fonts && document.fonts.load) ["500 12px 'Fira Sans'", "600 12px 'Fira Sans'"].forEach(f => document.fonts.load(f).catch(() => {}));
+  let last = 0;
+  function loop(now) {
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    if (!document.hidden) APP.frame(dt);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(t => { last = t; loop(t); });
+})();
+
+</script>
+</body>
+</html>
